@@ -16,7 +16,8 @@ def test_without_foundry_env_vars_uses_deterministic_fallback(monkeypatch, tmp_p
 
     explanation = explain_with_foundry_or_fallback(result)
 
-    assert "matematiksel kanit" in explanation.lower() or "matematiksel kanıt" in explanation.lower()
+    lowered = explanation.lower()
+    assert "matematiksel kanit" in lowered or "matematiksel kanıt" in lowered
     assert "ML" in explanation
 
 

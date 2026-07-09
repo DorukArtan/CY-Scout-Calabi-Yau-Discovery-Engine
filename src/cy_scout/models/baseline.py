@@ -22,7 +22,7 @@ class BaselineHodgeModel:
         self.h11_single_class_: int | None = None
         self.h21_single_class_: int | None = None
 
-    def fit(self, records_df: pd.DataFrame) -> "BaselineHodgeModel":
+    def fit(self, records_df: pd.DataFrame) -> BaselineHodgeModel:
         matrices = records_df["matrix"].tolist()
         features = self.feature_extractor.fit_transform(matrices)
         self.h11_single_class_, self.h11_classifier = self._fit_target(features, records_df["h11"])
@@ -47,7 +47,7 @@ class BaselineHodgeModel:
         return output_path
 
     @classmethod
-    def load(cls, path: str | Path) -> "BaselineHodgeModel":
+    def load(cls, path: str | Path) -> BaselineHodgeModel:
         loaded: Any = joblib.load(Path(path))
         if not isinstance(loaded, cls):
             raise TypeError("Loaded artifact is not a BaselineHodgeModel.")

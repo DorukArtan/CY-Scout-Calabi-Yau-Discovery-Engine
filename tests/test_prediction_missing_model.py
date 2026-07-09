@@ -15,7 +15,10 @@ def test_missing_model_returns_structured_result(tmp_path: Path):
     assert result.h21 is None
     assert result.euler is None
     assert any("Colab" in warning for warning in result.warnings)
-    assert any("notebooks/02_colab_train_baseline_model.ipynb" in warning for warning in result.warnings)
+    assert any(
+        "notebooks/02_colab_train_baseline_model.ipynb" in warning
+        for warning in result.warnings
+    )
 
 
 def test_invalid_matrix_returns_no_hodge_predictions(tmp_path: Path):

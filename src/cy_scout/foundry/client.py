@@ -35,4 +35,6 @@ class FoundryLocalClient:
         try:
             return str(data["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError) as exc:
-            raise FoundryUnavailable("Foundry response did not match chat completion format.") from exc
+            raise FoundryUnavailable(
+                "Foundry response did not match chat completion format."
+            ) from exc

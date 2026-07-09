@@ -12,7 +12,7 @@ class TabularFeatureExtractor:
         self.max_degree_: int | None = None
         self.feature_names_: list[str] = []
 
-    def fit(self, matrices: list[list[list[int]]]) -> "TabularFeatureExtractor":
+    def fit(self, matrices: list[list[list[int]]]) -> TabularFeatureExtractor:
         if not matrices:
             raise ValueError("At least one matrix is required to fit features.")
         self.max_rows_ = max(len(matrix) for matrix in matrices)

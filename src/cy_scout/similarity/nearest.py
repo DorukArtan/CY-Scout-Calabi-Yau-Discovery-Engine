@@ -23,7 +23,7 @@ class NearestCICYIndex:
         self,
         records_df: pd.DataFrame,
         feature_extractor: TabularFeatureExtractor,
-    ) -> "NearestCICYIndex":
+    ) -> NearestCICYIndex:
         self.feature_extractor = feature_extractor
         features = feature_extractor.transform(records_df["matrix"].tolist())
         metric = "cosine" if len(records_df) > 1 else "euclidean"
@@ -59,7 +59,7 @@ class NearestCICYIndex:
         return output_path
 
     @classmethod
-    def load(cls, path: str | Path) -> "NearestCICYIndex":
+    def load(cls, path: str | Path) -> NearestCICYIndex:
         loaded: Any = joblib.load(Path(path))
         if not isinstance(loaded, cls):
             raise TypeError("Loaded artifact is not a NearestCICYIndex.")

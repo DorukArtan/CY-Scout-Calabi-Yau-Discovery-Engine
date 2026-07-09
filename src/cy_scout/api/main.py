@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from cy_scout.models.predict import predict
-from cy_scout.schemas import PredictRequest, PredictionResult
+from cy_scout.schemas import PredictionResult, PredictRequest
 
 app = FastAPI(title="CY-Scout")
 

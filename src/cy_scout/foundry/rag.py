@@ -40,7 +40,7 @@ class LocalRAGIndex:
     def __init__(self) -> None:
         self.documents: list[dict] = []
 
-    def fit(self, documents: list[dict]) -> "LocalRAGIndex":
+    def fit(self, documents: list[dict]) -> LocalRAGIndex:
         self.documents = list(documents)
         return self
 

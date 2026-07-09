@@ -81,7 +81,9 @@ def validate_cicy_matrix(
     if derived_dimensions is not None:
         complex_dimension = sum(derived_dimensions) - col_count
         if complex_dimension != 3:
-            errors.append(f"Expected complex dimension 3, got complex dimension {complex_dimension}.")
+            errors.append(
+                f"Expected complex dimension 3, got complex dimension {complex_dimension}."
+            )
 
     return ValidationResult(
         valid=not errors,
