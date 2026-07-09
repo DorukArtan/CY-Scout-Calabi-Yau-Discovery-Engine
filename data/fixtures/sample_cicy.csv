@@ -1,0 +1,13 @@
+cicy_id,matrix_json,h11,h21,euler,representation_type,paired_cicy_id,is_favorable,is_product
+toy_001,"[[3,0,1],[0,3,1]]",2,83,-162,canonical,,true,false
+toy_002,"[[2,1,1],[1,2,1]]",3,75,-144,variant,toy_003,true,false
+toy_003,"[[1,2,1],[2,1,1]]",3,75,-144,variant,toy_002,true,false
+toy_004,"[[4,1],[1,4]]",1,89,-176,canonical,,false,false
+toy_005,"[[2,0,1,1],[0,2,1,1]]",4,68,-128,canonical,,true,false
+toy_006,"[[1,1,1],[2,1,0],[0,1,2]]",5,61,-112,split,,false,false
+toy_007,"[[3,1],[0,2],[1,1]]",2,50,-96,split,,true,false
+toy_008,"[[1,0,2],[1,2,0],[2,0,1]]",6,48,-84,canonical,,false,false
+toy_009,"[[2,2,1],[1,0,2]]",3,45,-84,canonical,,true,false
+toy_010,"[[1,1,0,1],[0,1,1,1],[1,0,1,1]]",7,39,-64,split,,false,false
+toy_011,"[[5,1],[1,1],[0,2]]",2,34,-64,canonical,,false,true
+toy_012,"[[2,0,1],[1,1,1],[0,2,1]]",8,30,-44,canonical,,true,false
