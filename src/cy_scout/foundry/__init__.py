@@ -1,0 +1,1 @@
+"""Optional Foundry Local integration."""
