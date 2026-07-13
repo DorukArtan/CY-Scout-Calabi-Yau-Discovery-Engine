@@ -36,6 +36,15 @@ def test_notebook_has_drive_data_and_export_contract():
         "metrics.json",
         "split_manifest.json",
         "redun",
+        '"artifact_version": 2',
+        '"artifact_type": "cy_scout_landscape_extra_trees"',
+        "StandardScaler",
+        "PCA(n_components=3)",
+        "reference_features_scaled",
+        "reference_coordinates_3d",
+        "neighbor_distance_quantiles",
+        "reference_records",
+        "library_versions",
     ]
     for marker in required:
         assert marker in source
