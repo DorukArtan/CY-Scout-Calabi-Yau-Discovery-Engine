@@ -11,9 +11,10 @@ from cy_scout.similarity.nearest import NearestCICYIndex
 from cy_scout.uncertainty.scoring import probability_entropy
 
 COLAB_TRAINING_MESSAGE = (
-    "No trained model artifact was found. Train in Colab using "
-    "notebooks/02_colab_train_baseline_model.ipynb, then copy artifacts to "
-    "artifacts/models/baseline.joblib and artifacts/indexes/nearest.joblib."
+    "No trained local model artifact was found. Use "
+    "notebooks/cy_scout_colab_training.ipynb in Google Colab. It exports "
+    "cy_scout_model_bundle.joblib to Google Drive; that standalone bundle is "
+    "not yet connected to local prediction."
 )
 
 

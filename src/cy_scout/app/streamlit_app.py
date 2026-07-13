@@ -37,9 +37,5 @@ if st.button("Analyze"):
             st.subheader("Explanation")
             st.write(result.explanation)
         if result.warnings:
-            st.warning(
-                "Train in Google Colab with `notebooks/02_colab_train_baseline_model.ipynb`, "
-                "then copy artifacts to `artifacts/models/` and `artifacts/indexes/`."
-            )
             for warning in result.warnings:
-                st.write(warning)
+                st.warning(warning)

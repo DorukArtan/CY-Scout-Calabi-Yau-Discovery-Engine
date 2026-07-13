@@ -6,7 +6,7 @@ import sys
 
 from cy_scout.domain.cicy import validate_cicy_matrix
 from cy_scout.domain.matrix_io import parse_matrix_text
-from cy_scout.models.predict import predict
+from cy_scout.models.predict import COLAB_TRAINING_MESSAGE, predict
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -40,12 +40,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(result.model_dump(), indent=2))
             return 0
         if args.command == "train-info":
-            print(
-                "Training is intended to be run in Google Colab using "
-                "notebooks/02_colab_train_baseline_model.ipynb. After training, copy "
-                "artifacts to artifacts/models/baseline.joblib and "
-                "artifacts/indexes/nearest.joblib."
-            )
+            print(COLAB_TRAINING_MESSAGE)
             return 0
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)

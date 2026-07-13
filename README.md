@@ -6,10 +6,10 @@ CY-Scout is a local research-oriented Python MVP for analyzing CICY-style Calabi
 
 - Validates CICY-style matrix inputs deterministically.
 - Extracts reusable tabular features from matrices.
-- Provides baseline model and training helpers for Google Colab.
+- Provides a standalone baseline training workflow for Google Colab.
 - Loads trained artifacts only when they exist.
 - Returns helpful missing-model messages before artifacts exist.
-- Exposes CLI, FastAPI, Streamlit, and notebook workflows.
+- Exposes CLI, FastAPI, Streamlit, and a standalone Colab notebook.
 
 ## What It Does Not Do Yet
 
@@ -69,36 +69,17 @@ Endpoints:
 streamlit run src/cy_scout/app/streamlit_app.py
 ```
 
-## Google Colab Training Workflow
+## Google Colab Training
 
-Training is intended to be run in Google Colab using:
+Open `notebooks/cy_scout_colab_training.ipynb` directly in Google Colab. The notebook is standalone: it does not clone this repository or install CY-Scout.
 
-```text
-notebooks/02_colab_train_baseline_model.ipynb
-```
+Upload `cy_scout_cicy3_dataset.zip` to Google Drive, set `ZIP_PATH` and `OUTPUT_DIR` in the notebook, then use **Run all**. The notebook writes:
 
-After Colab training, download or copy artifacts to:
+- `cy_scout_model_bundle.joblib`
+- `metrics.json`
+- `split_manifest.json`
 
-```text
-artifacts/models/baseline.joblib
-artifacts/indexes/nearest.joblib
-```
-
-Only after artifacts exist should local prediction produce ML estimates:
-
-```bash
-cy-scout predict --matrix "[[3,0,1],[0,3,1]]"
-```
-
-Do not use `cy-scout train` as a required local command.
-
-## Notebooks
-
-```bash
-jupyter notebook
-```
-
-The notebooks are lightweight demos and Colab workflows. They call package code from `src/cy_scout/`.
+The standalone bundle is not yet connected to local Streamlit/API prediction.
 
 ## Optional Foundry Local
 
@@ -115,6 +96,4 @@ Foundry Local is optional. If it is not configured or unavailable, CY-Scout uses
 
 ## Data Notice
 
-`data/fixtures/sample_cicy.csv` is synthetic toy data for tests and demos. It is not a real scientific CICY dataset and is not scientifically meaningful.
-
-Real CICY data should later be placed under `data/raw/`.
+Real scientific data is not stored in this repository. The only bundled CSV is the synthetic test fixture under `tests/fixtures/`; it is not scientifically meaningful.
