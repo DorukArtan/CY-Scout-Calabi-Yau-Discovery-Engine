@@ -5,9 +5,9 @@
 - Keep deterministic validation separate from ML prediction.
 - Keep Foundry Local optional.
 - Add tests for new core functionality.
-- Keep fixture data synthetic and small.
-- Do not overwrite raw data.
+- Keep real scientific datasets outside the repository.
+- The standalone Colab notebook reads the user-provided ZIP from Google Drive.
+- Keep synthetic fixtures under `tests/fixtures/` and scientifically meaningless.
 - Reusable logic belongs in `src/cy_scout/`.
-- Notebooks are for demos and Colab training workflows.
 - Do not run training locally unless explicitly requested by the user.
 - Always try to run `pytest` before finishing.

@@ -16,7 +16,4 @@ artifacts/reports/*
 !artifacts/reports/.gitkeep
 !artifacts/models/.gitkeep
 !artifacts/indexes/.gitkeep
-data/raw/*
-!data/raw/README.md
-data/processed/*
-!data/processed/README.md
+/data/

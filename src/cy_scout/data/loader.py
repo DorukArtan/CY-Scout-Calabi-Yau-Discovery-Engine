@@ -40,6 +40,8 @@ def load_cicy_csv(path: str | Path) -> pd.DataFrame:
 
 
 def load_fixture_dataset() -> pd.DataFrame:
-    """Load the bundled synthetic toy fixture dataset."""
-    fixture_path = Path(__file__).resolve().parents[3] / "data" / "fixtures" / "sample_cicy.csv"
+    """Load the synthetic fixture used only by tests and explicit demos."""
+    fixture_path = (
+        Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "sample_cicy.csv"
+    )
     return load_cicy_csv(fixture_path)
