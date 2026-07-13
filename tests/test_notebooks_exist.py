@@ -1,27 +1,48 @@
 import json
 from pathlib import Path
 
-REQUIRED_NOTEBOOKS = [
-    "00_project_overview.ipynb",
-    "01_data_exploration.ipynb",
-    "02_colab_train_baseline_model.ipynb",
-    "03_prediction_and_explanation_demo.ipynb",
-    "04_error_analysis_colab.ipynb",
-    "05_gnn_experiment_placeholder.ipynb",
-]
+NOTEBOOK_DIR = Path("notebooks")
+NOTEBOOK_PATH = NOTEBOOK_DIR / "cy_scout_colab_training.ipynb"
 
 
-def test_required_notebooks_exist():
-    for notebook in REQUIRED_NOTEBOOKS:
-        assert (Path("notebooks") / notebook).exists()
+def _notebook_source() -> str:
+    data = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    chunks = []
+    for cell in data["cells"]:
+        source = cell.get("source", [])
+        chunks.append("".join(source) if isinstance(source, list) else source)
+    return "\n".join(chunks)
 
 
-def test_colab_training_notebook_exists():
-    assert Path("notebooks/02_colab_train_baseline_model.ipynb").exists()
+def test_exactly_one_standalone_notebook_exists():
+    notebooks = sorted(path.name for path in NOTEBOOK_DIR.glob("*.ipynb"))
+    assert notebooks == ["cy_scout_colab_training.ipynb"]
 
 
-def test_notebooks_are_valid_json_notebook_files():
-    for notebook in REQUIRED_NOTEBOOKS:
-        data = json.loads((Path("notebooks") / notebook).read_text(encoding="utf-8"))
-        assert data["nbformat"] >= 4
-        assert isinstance(data["cells"], list)
+def test_standalone_notebook_is_valid_json():
+    data = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    assert data["nbformat"] >= 4
+    assert isinstance(data["cells"], list)
+
+
+def test_notebook_has_drive_data_and_export_contract():
+    source = _notebook_source()
+    required = [
+        "drive.mount",
+        "ZIP_PATH",
+        "OUTPUT_DIR",
+        "cicy3folds_ml_clean_7868.jsonl",
+        "cy_scout_model_bundle.joblib",
+        "metrics.json",
+        "split_manifest.json",
+        "redun",
+    ]
+    for marker in required:
+        assert marker in source
+
+
+def test_notebook_does_not_clone_or_install_cy_scout():
+    source = _notebook_source().lower()
+    forbidden = ["git clone", "github.com", "pip install -e", "pip install cy-scout"]
+    for marker in forbidden:
+        assert marker not in source
