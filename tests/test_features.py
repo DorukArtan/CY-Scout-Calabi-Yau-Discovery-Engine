@@ -36,3 +36,13 @@ def test_column_permutation_does_not_change_sorted_column_sum_features():
     indexes = [i for i, name in enumerate(extractor.feature_names_) if name.startswith("col_sum_")]
 
     assert np.allclose(first[indexes], second[indexes])
+
+
+def test_feature_spec_round_trip_preserves_transform():
+    matrices = [[[3, 0, 1], [0, 3, 1]], [[1, 1], [1, 1], [1, 1]]]
+    fitted = TabularFeatureExtractor().fit(matrices)
+
+    restored = TabularFeatureExtractor.from_spec(fitted.to_spec())
+
+    assert restored.to_spec() == fitted.to_spec()
+    assert np.allclose(restored.transform(matrices), fitted.transform(matrices))

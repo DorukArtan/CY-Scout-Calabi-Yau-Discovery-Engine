@@ -12,6 +12,21 @@ class TabularFeatureExtractor:
         self.max_degree_: int | None = None
         self.feature_names_: list[str] = []
 
+    @classmethod
+    def from_spec(cls, spec: dict[str, int]) -> TabularFeatureExtractor:
+        required = {"max_rows", "max_cols", "max_degree"}
+        if set(spec) != required or any(type(spec[key]) is not int for key in required):
+            raise ValueError("Feature spec must contain integer max_rows, max_cols, max_degree.")
+        if any(spec[key] < 1 for key in required):
+            raise ValueError("Feature spec values must be positive.")
+
+        extractor = cls()
+        extractor.max_rows_ = spec["max_rows"]
+        extractor.max_cols_ = spec["max_cols"]
+        extractor.max_degree_ = spec["max_degree"]
+        extractor.feature_names_ = extractor._build_feature_names()
+        return extractor
+
     def fit(self, matrices: list[list[list[int]]]) -> TabularFeatureExtractor:
         if not matrices:
             raise ValueError("At least one matrix is required to fit features.")
@@ -28,6 +43,15 @@ class TabularFeatureExtractor:
 
     def fit_transform(self, matrices: list[list[list[int]]]) -> np.ndarray:
         return self.fit(matrices).transform(matrices)
+
+    def to_spec(self) -> dict[str, int]:
+        if self.max_rows_ is None or self.max_cols_ is None or self.max_degree_ is None:
+            raise ValueError("TabularFeatureExtractor must be fitted before exporting a spec.")
+        return {
+            "max_rows": self.max_rows_,
+            "max_cols": self.max_cols_,
+            "max_degree": self.max_degree_,
+        }
 
     def _build_feature_names(self) -> list[str]:
         assert self.max_rows_ is not None
