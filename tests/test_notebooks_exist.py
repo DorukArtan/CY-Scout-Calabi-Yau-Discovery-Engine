@@ -1,3 +1,4 @@
+import ast
 import json
 from pathlib import Path
 
@@ -5,8 +6,12 @@ NOTEBOOK_DIR = Path("notebooks")
 NOTEBOOK_PATH = NOTEBOOK_DIR / "cy_scout_colab_training.ipynb"
 
 
+def _notebook_data() -> dict:
+    return json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+
+
 def _notebook_source() -> str:
-    data = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    data = _notebook_data()
     chunks = []
     for cell in data["cells"]:
         source = cell.get("source", [])
@@ -20,31 +25,70 @@ def test_exactly_one_standalone_notebook_exists():
 
 
 def test_standalone_notebook_is_valid_json():
-    data = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    data = _notebook_data()
     assert data["nbformat"] >= 4
     assert isinstance(data["cells"], list)
 
 
-def test_notebook_has_drive_data_and_export_contract():
+def test_standalone_notebook_python_cells_parse():
+    for index, cell in enumerate(_notebook_data()["cells"]):
+        if cell.get("cell_type") != "code":
+            continue
+        source = cell.get("source", [])
+        source_text = "".join(source) if isinstance(source, list) else source
+        python_source = "\n".join(
+            line for line in source_text.splitlines() if not line.lstrip().startswith(("%", "!"))
+        )
+        ast.parse(python_source, filename=f"notebook-cell-{index}")
+
+
+def test_notebook_has_v3_data_and_split_contract():
     source = _notebook_source()
     required = [
         "drive.mount",
         "ZIP_PATH",
         "OUTPUT_DIR",
         "cicy3folds_ml_clean_7868.jsonl",
-        "cy_scout_model_bundle.joblib",
+        "build_redundancy_groups",
+        "make_group_safe_split",
+        "group_id",
+    ]
+    for marker in required:
+        assert marker in source
+
+
+def test_notebook_has_hybrid_training_contract():
+    source = _notebook_source()
+    required = [
+        "transform_structural_matrices",
+        "ExtraTreesClassifier",
+        "ExtraTreesRegressor",
+        "class BipartiteCICYNet",
+        "torch.optim.AdamW",
+        "permutation_invariance",
+    ]
+    for marker in required:
+        assert marker in source
+
+
+def test_notebook_locks_validation_winner_before_test():
+    source = _notebook_source()
+    lock_position = source.index("winner_locked = True")
+    test_position = source.index('evaluate_split("test"')
+    assert lock_position < test_position
+
+
+def test_notebook_has_v3_landscape_and_export_contract():
+    source = _notebook_source()
+    required = [
+        "cy_scout_model_bundle_v3.zip",
         "metrics.json",
         "split_manifest.json",
-        "redun",
-        '"artifact_version": 2',
-        '"artifact_type": "cy_scout_landscape_extra_trees"',
-        "StandardScaler",
-        "PCA(n_components=3)",
-        "reference_features_scaled",
+        '"artifact_version": 3',
+        "reference_embeddings",
         "reference_coordinates_3d",
-        "neighbor_distance_quantiles",
-        "reference_records",
-        "library_versions",
+        "different_group_neighbor_quantiles",
+        "member_checksums",
     ]
     for marker in required:
         assert marker in source
