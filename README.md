@@ -69,17 +69,38 @@ Endpoints:
 streamlit run src/cy_scout/app/streamlit_app.py
 ```
 
+### V4 CICY Landscape
+
+Place the Colab export at `artifacts/models/cy_scout_model_bundle_v4.zip`, then launch
+the same Streamlit entry point:
+
+```bash
+CY_SCOUT_V4_LANDSCAPE_PATH=artifacts/models/cy_scout_model_bundle_v4.zip \
+  streamlit run src/cy_scout/app/streamlit_app.py
+```
+
+Open **CICY Landscape** from the Streamlit sidebar. The page validates the V4 ZIP and
+shows the known catalog as an interactive three-dimensional PCA projection. It can
+color records by `h11`, `h21`, or Euler value and search for an exact Hodge pair. If
+the pair is absent, it lists the five nearest distinct catalog pairs using
+`abs(Δh11) + abs(Δh21)` and highlights the first three.
+
+This view is a catalog visualization, not physical space, moduli space, a model
+prediction, or mathematical proof. Stage 1 does not load the PyTorch ensemble and
+does not position a newly entered matrix.
+
 ## Google Colab Training
 
 Open `notebooks/cy_scout_colab_training.ipynb` directly in Google Colab. The notebook is standalone: it does not clone this repository or install CY-Scout.
 
 Upload `cy_scout_cicy3_dataset.zip` to Google Drive, set `ZIP_PATH` and `OUTPUT_DIR` in the notebook, then use **Run all**. The notebook writes:
 
-- `cy_scout_model_bundle.joblib`
-- `metrics.json`
-- `split_manifest.json`
+- `cy_scout_model_bundle_v4.zip`
+- `metrics_v4.json`
+- `split_manifest_v4.json`
 
-The standalone bundle is not yet connected to local Streamlit/API prediction.
+The V4 bundle's known-catalog landscape is connected to the local Streamlit page.
+V4 neural-network inference is not yet connected to local Streamlit/API prediction.
 
 ## Optional Foundry Local
 

@@ -11,9 +11,11 @@ __pycache__/
 build/
 dist/
 artifacts/models/*.joblib
+artifacts/models/*.zip
 artifacts/indexes/*.joblib
 artifacts/reports/*
 !artifacts/reports/.gitkeep
 !artifacts/models/.gitkeep
 !artifacts/indexes/.gitkeep
+.superpowers/
 /data/

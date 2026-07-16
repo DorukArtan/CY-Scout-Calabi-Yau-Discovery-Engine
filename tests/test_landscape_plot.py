@@ -117,3 +117,20 @@ def test_figure_keeps_scene_identity_and_scientific_disclaimer(
     assert "fiziksel uzay" in annotation_text
     assert "modül uzayı" in annotation_text
     assert figure.layout.scene.dragmode == "orbit"
+
+
+def test_legend_stays_below_title_without_horizontal_trace_collisions(
+    catalog_frame: pd.DataFrame,
+):
+    search = search_hodge_pairs(catalog_frame, 1, 1)
+
+    figure = _build_landscape_figure()(
+        catalog_frame,
+        highlighted_pairs=search.pairs[:3],
+        selected_cicy_id="1",
+    )
+
+    assert figure.layout.legend.orientation == "v"
+    assert figure.layout.legend.yanchor == "top"
+    assert figure.layout.legend.y <= 0.92
+    assert figure.layout.legend.bgcolor == "rgba(8, 17, 31, 0.78)"
