@@ -17,6 +17,7 @@ dependencies = [
   "fastapi",
   "uvicorn",
   "streamlit",
+  "plotly",
   "python-dotenv",
 ]
 

@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import importlib
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from cy_scout.landscape import (
+    build_catalog_frame,
+    load_v4_landscape_bundle,
+    search_hodge_pairs,
+)
+from tests.v4_landscape_factory import write_v4_landscape_bundle
+
+
+def _build_landscape_figure():
+    module = importlib.import_module("cy_scout.app.landscape_plot")
+    return module.build_landscape_figure
+
+
+@pytest.fixture
+def catalog_frame(tmp_path: Path) -> pd.DataFrame:
+    bundle = load_v4_landscape_bundle(write_v4_landscape_bundle(tmp_path / "v4.zip"))
+    return build_catalog_frame(bundle)
+
+
+def test_builds_base_3d_trace_with_all_reference_records(catalog_frame: pd.DataFrame):
+    figure = _build_landscape_figure()(catalog_frame)
+
+    assert len(figure.data) == 1
+    trace = figure.data[0]
+    assert trace.type == "scatter3d"
+    assert trace.mode == "markers"
+    assert trace.uid == "cicy-catalog-reference"
+    assert len(trace.x) == len(catalog_frame)
+    assert trace.customdata[0].tolist() == ["1", 1, 5, -8, "2 × 2"]
+    assert "CICY ID" in trace.hovertemplate
+    assert "h11" in trace.hovertemplate
+    assert "h21" in trace.hovertemplate
+    assert "Euler" in trace.hovertemplate
+    assert "Matris boyutu" in trace.hovertemplate
+
+
+@pytest.mark.parametrize(
+    ("color_by", "column", "colorbar_title"),
+    [
+        ("h11", "h11", "h11"),
+        ("h21", "h21", "h21"),
+        ("Euler", "euler", "Euler"),
+    ],
+)
+def test_supports_each_catalog_color_mode(
+    catalog_frame: pd.DataFrame,
+    color_by: str,
+    column: str,
+    colorbar_title: str,
+):
+    figure = _build_landscape_figure()(catalog_frame, color_by=color_by)
+
+    assert list(figure.data[0].marker.color) == catalog_frame[column].tolist()
+    assert figure.data[0].marker.colorbar.title.text == colorbar_title
+
+
+def test_rejects_unknown_color_mode(catalog_frame: pd.DataFrame):
+    with pytest.raises(ValueError, match="color_by"):
+        _build_landscape_figure()(catalog_frame, color_by="unknown")
+
+
+def test_adds_ranked_hodge_highlights(catalog_frame: pd.DataFrame):
+    search = search_hodge_pairs(catalog_frame, 1, 1)
+
+    figure = _build_landscape_figure()(
+        catalog_frame,
+        highlighted_pairs=search.pairs[:3],
+    )
+
+    assert len(figure.data) == 4
+    assert [trace.uid for trace in figure.data[1:]] == [
+        "hodge-highlight-1",
+        "hodge-highlight-2",
+        "hodge-highlight-3",
+    ]
+    assert [len(trace.x) for trace in figure.data[1:]] == [2, 1, 1]
+    assert "1. yakın katalog çifti" in figure.data[1].name
+    assert "(h11, h21) = (1, 5)" in figure.data[1].hovertemplate
+
+
+def test_adds_selected_record_above_highlights(catalog_frame: pd.DataFrame):
+    exact = search_hodge_pairs(catalog_frame, 1, 5)
+
+    figure = _build_landscape_figure()(
+        catalog_frame,
+        highlighted_pairs=exact.pairs,
+        selected_cicy_id="2",
+    )
+
+    selected = figure.data[-1]
+    assert selected.uid == "selected-cicy-record"
+    assert selected.name == "Seçili CICY 2"
+    assert selected.marker.size > figure.data[1].marker.size
+    assert selected.customdata[0][0] == "2"
+
+
+def test_figure_keeps_scene_identity_and_scientific_disclaimer(
+    catalog_frame: pd.DataFrame,
+):
+    figure = _build_landscape_figure()(catalog_frame)
+
+    assert figure.layout.uirevision == "cy-scout-v4-landscape"
+    assert figure.layout.selectionrevision == "cy-scout-v4-landscape-selection"
+    assert figure.layout.scene.xaxis.title.text == "PCA 1"
+    assert figure.layout.scene.yaxis.title.text == "PCA 2"
+    assert figure.layout.scene.zaxis.title.text == "PCA 3"
+    assert "3B PCA projeksiyonu" in figure.layout.title.text
+    annotation_text = " ".join(annotation.text for annotation in figure.layout.annotations)
+    assert "fiziksel uzay" in annotation_text
+    assert "modül uzayı" in annotation_text
+    assert figure.layout.scene.dragmode == "orbit"
