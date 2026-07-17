@@ -57,6 +57,15 @@ def test_notebook_has_v3_data_and_split_contract():
         assert marker in source
 
 
+def test_notebook_propagates_group_ids_to_reference_frame():
+    source = _notebook_source()
+    propagation = 'records_df["group_id"] = records_df["id"].map(reference_group_by_id)'
+    landscape_use = 'reference_group_ids = records_df["group_id"]'
+
+    assert propagation in source
+    assert source.index(propagation) < source.index(landscape_use)
+
+
 def test_notebook_has_hybrid_training_contract():
     source = _notebook_source()
     required = [
@@ -78,13 +87,13 @@ def test_notebook_locks_validation_winner_before_test():
     assert lock_position < test_position
 
 
-def test_notebook_has_v3_landscape_and_export_contract():
+def test_notebook_has_v4_landscape_and_export_contract():
     source = _notebook_source()
     required = [
-        "cy_scout_model_bundle_v3.zip",
-        "metrics.json",
-        "split_manifest.json",
-        '"artifact_version": 3',
+        "cy_scout_model_bundle_v4.zip",
+        "metrics_v4.json",
+        "split_manifest_v4.json",
+        '"artifact_version": 4',
         "reference_embeddings",
         "reference_coordinates_3d",
         "different_group_neighbor_quantiles",
