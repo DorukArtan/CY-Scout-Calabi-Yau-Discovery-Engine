@@ -6,6 +6,8 @@ build-backend = "flit_core.buildapi"
 name = "cy-scout"
 version = "0.1.0"
 description = "Python MVP foundation for CY-Scout CICY-style matrix analysis"
+authors = [{ name = "Mehmet Doruk Artan" }]
+license = "Apache-2.0"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

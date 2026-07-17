@@ -117,4 +117,23 @@ Foundry Local is optional. If it is not configured or unavailable, CY-Scout uses
 
 ## Data Notice
 
-Real scientific data is not stored in this repository. The only bundled CSV is the synthetic test fixture under `tests/fixtures/`; it is not scientifically meaningful.
+Real scientific data is not stored in this repository. The only bundled CSV is the
+synthetic test fixture under `tests/fixtures/`; it is not scientifically meaningful.
+Apache-2.0 does not relicense external scientific data. See
+[`DATA_LICENSE.md`](DATA_LICENSE.md) for the data boundary and
+[`MODEL_LICENSE.md`](MODEL_LICENSE.md) for the scope of CY-Scout model artifacts.
+
+## Author and Citation
+
+CY-Scout was created and is primarily authored by **Mehmet Doruk Artan**. If the
+project supports research or a publication, use the preferred metadata in
+[`CITATION.cff`](CITATION.cff). Contributor attribution is recorded in
+[`AUTHORS.md`](AUTHORS.md) and the Git history.
+
+## License
+
+Original CY-Scout software and documentation are licensed under the
+[Apache License 2.0](LICENSE). Redistributions must preserve applicable copyright,
+license, and attribution notices and identify modified files as required by the
+license. See [`NOTICE`](NOTICE), [`MODEL_LICENSE.md`](MODEL_LICENSE.md), and
+[`DATA_LICENSE.md`](DATA_LICENSE.md) for attribution and scope details.

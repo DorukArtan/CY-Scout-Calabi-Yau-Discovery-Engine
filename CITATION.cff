@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use CY-Scout in research, please cite it using this metadata."
+title: "CY-Scout"
+type: software
+version: "0.1.0"
+date-released: 2026-07-17
+authors:
+  - given-names: "Mehmet Doruk"
+    family-names: "Artan"
+repository-code: "https://github.com/DorukArtan/CY-Scout-Calabi-Yau-Discovery-Engine"
+license: Apache-2.0
