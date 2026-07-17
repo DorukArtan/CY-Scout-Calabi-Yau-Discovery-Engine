@@ -2,40 +2,120 @@ from __future__ import annotations
 
 import streamlit as st
 
+from cy_scout.app.ui import (
+    confidence_bar_html,
+    inject_global_styles,
+    metric_row_html,
+    result_header_html,
+    status_pill_html,
+)
 from cy_scout.domain.matrix_io import parse_matrix_text
 from cy_scout.models.predict import predict
+from cy_scout.schemas import PredictionResult
 
-st.set_page_config(page_title="CY-Scout")
-st.title("CY-Scout")
+st.set_page_config(page_title="CY-Scout", layout="wide")
+inject_global_styles()
 
-matrix_text = st.text_area("Matrix input", value="[[3,0,1],[0,3,1]]")
-include_explanation = st.checkbox("Include explanation", value=True)
-top_k = st.slider("Top K", min_value=1, max_value=10, value=3)
+with st.container(key="cy-prediction-shell"):
+    st.title("CY-Scout")
+    st.caption(
+        "Configuration-matrix validation and model-assisted Hodge number exploration."
+    )
 
-if st.button("Analyze"):
-    try:
-        matrix = parse_matrix_text(matrix_text)
-        result = predict(matrix, include_explanation=include_explanation, top_k=top_k)
-    except ValueError as exc:
-        st.error(str(exc))
-    else:
-        st.subheader("Validation")
-        st.write("Valid:", result.valid)
-        st.write("Ambient dimensions:", result.validation.ambient_dimensions)
-        st.write("Complex dimension:", result.validation.complex_dimension)
+result: PredictionResult | None = None
+with st.container(key="cy-input-workspace"):
+    st.html(result_header_html("Configuration matrix", "INPUT"))
+    matrix_text = st.text_area(
+        "Matrix input",
+        value="[[3,0,1],[0,3,1]]",
+        height=170,
+    )
+    explanation_column, top_k_column = st.columns([1, 1])
+    with explanation_column:
+        include_explanation = st.checkbox("Include explanation", value=True)
+    with top_k_column:
+        top_k = st.slider("Top K", min_value=1, max_value=10, value=3)
+
+    if st.button("Analyze", type="primary", width="stretch"):
+        with st.status("Geometry is being analyzed…", expanded=False) as status:
+            try:
+                matrix = parse_matrix_text(matrix_text)
+                result = predict(
+                    matrix,
+                    include_explanation=include_explanation,
+                    top_k=top_k,
+                )
+            except ValueError as exc:
+                status.update(label="Analysis could not be completed.", state="error")
+                st.error(str(exc))
+            else:
+                status.update(label="Analysis is ready.", state="complete")
+
+if result is not None:
+    with st.container(key="cy-analysis-results"):
+        with st.container(key="cy-result-validation"):
+            st.html(result_header_html("Validation", "01"))
+            if result.valid:
+                st.html(status_pill_html("Valid configuration", tone="positive"))
+            else:
+                st.html(status_pill_html("Invalid configuration", tone="danger"))
+            validation_columns = st.columns(2)
+            with validation_columns[0]:
+                st.html(
+                    metric_row_html(
+                        "Ambient dimensions",
+                        str(result.validation.ambient_dimensions),
+                    )
+                )
+            with validation_columns[1]:
+                st.html(
+                    metric_row_html(
+                        "Complex dimension",
+                        str(result.validation.complex_dimension),
+                    )
+                )
+
         if result.h11 and result.h21:
-            st.subheader("Predictions")
-            st.write("h11:", result.h11.prediction)
-            st.write("h21:", result.h21.prediction)
-            st.write("Euler:", result.euler)
-            st.write("h11 confidence:", result.h11.confidence)
-            st.write("h21 confidence:", result.h21.confidence)
+            with st.container(key="cy-result-predictions"):
+                st.html(result_header_html("Predictions", "02"))
+                h11_column, h21_column, euler_column = st.columns(3)
+                with h11_column:
+                    st.html(metric_row_html("h11", result.h11.prediction))
+                with h21_column:
+                    st.html(metric_row_html("h21", result.h21.prediction))
+                with euler_column:
+                    st.html(metric_row_html("Euler", str(result.euler)))
+
+                h11_confidence, h21_confidence = st.columns(2)
+                with h11_confidence:
+                    st.html(
+                        confidence_bar_html(
+                            "h11 confidence",
+                            result.h11.confidence,
+                        )
+                    )
+                with h21_confidence:
+                    st.html(
+                        confidence_bar_html(
+                            "h21 confidence",
+                            result.h21.confidence,
+                        )
+                    )
+
         if result.nearest_examples:
-            st.subheader("Nearest examples")
-            st.dataframe([example.model_dump() for example in result.nearest_examples])
+            with st.container(key="cy-result-neighbors"):
+                st.html(result_header_html("Nearest examples", "03"))
+                st.dataframe(
+                    [example.model_dump() for example in result.nearest_examples],
+                    hide_index=True,
+                    width="stretch",
+                )
+
         if result.explanation:
-            st.subheader("Explanation")
-            st.write(result.explanation)
+            with st.container(key="cy-result-explanation"):
+                st.html(result_header_html("Explanation", "04"))
+                st.write(result.explanation)
+
         if result.warnings:
             for warning in result.warnings:
                 st.warning(warning)
