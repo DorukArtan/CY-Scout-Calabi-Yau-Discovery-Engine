@@ -1,3 +1,4 @@
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -47,3 +48,23 @@ def test_local_stylesheet_contains_tokens_motion_and_reduced_motion():
     assert "@keyframes cy-surface-enter" in css
     assert "prefers-reduced-motion: reduce" in css
     assert "data-testid" in css
+
+
+def test_local_stylesheet_restores_contrast_and_branded_form_controls():
+    css = Path("src/cy_scout/app/assets/cy_scout.css").read_text(encoding="utf-8")
+
+    assert '[data-testid="stButton"] button p' in css
+    assert '[data-testid="stFormSubmitButton"] button p' in css
+    assert '[data-testid="stTextArea"] textarea' in css
+    assert '[data-testid="stNumberInput"] input' in css
+    assert '[data-testid="stSegmentedControl"] label:has(input:checked)' in css
+    assert "accent-color: var(--cy-cyan)" in css
+
+
+def test_streamlit_theme_matches_visual_tokens():
+    config = tomllib.loads(Path(".streamlit/config.toml").read_text(encoding="utf-8"))
+
+    assert config["theme"]["primaryColor"].lower() == "#48c8e8"
+    assert config["theme"]["backgroundColor"].lower() == "#07101a"
+    assert config["theme"]["secondaryBackgroundColor"].lower() == "#0d1925"
+    assert config["theme"]["textColor"].lower() == "#e7eef5"

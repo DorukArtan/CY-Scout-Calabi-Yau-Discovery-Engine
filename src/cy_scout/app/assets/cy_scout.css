@@ -137,6 +137,7 @@ h3 {
 
 [data-testid="stTextArea"] textarea,
 [data-testid="stNumberInput"] input {
+  background: var(--cy-surface-soft) !important;
   color: var(--cy-text) !important;
 }
 
@@ -161,6 +162,11 @@ h3 {
     border-color var(--cy-transition),
     box-shadow var(--cy-transition),
     transform var(--cy-transition);
+}
+
+[data-testid="stButton"] button p,
+[data-testid="stFormSubmitButton"] button p {
+  color: #06111e !important;
 }
 
 [data-testid="stButton"] button:hover,
@@ -201,6 +207,22 @@ textarea:focus-visible,
   background: var(--cy-surface) !important;
   box-shadow: inset 0 0 0 1px var(--cy-border-strong);
   color: var(--cy-text) !important;
+}
+
+[data-testid="stSegmentedControl"] label:has(input:checked) {
+  border-color: var(--cy-border-strong) !important;
+  box-shadow: inset 0 0 0 1px var(--cy-border-strong);
+  color: var(--cy-text) !important;
+}
+
+[data-testid="stSegmentedControl"] label:has(input:checked) p {
+  color: var(--cy-text) !important;
+}
+
+[data-testid="stCheckbox"] input,
+[data-testid="stSegmentedControl"] input,
+[data-testid="stSlider"] input {
+  accent-color: var(--cy-cyan) !important;
 }
 
 [data-testid="stCheckbox"] label,
@@ -294,6 +316,12 @@ textarea:focus-visible,
 
 .st-key-cy-landscape-rail [data-testid="stVerticalBlock"] {
   gap: 0.78rem;
+}
+
+.st-key-cy-landscape-rail [data-testid="stSegmentedControl"] [role="radiogroup"] {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
 }
 
 .st-key-cy-landscape-plot-region [data-testid="stPlotlyChart"] {
