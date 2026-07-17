@@ -75,6 +75,13 @@ def test_multipage_entry_calls_landscape_renderer():
 def test_render_module_has_approved_stage_one_controls_only():
     source = RENDER_PATH.read_text(encoding="utf-8")
 
+    assert "inject_global_styles" in source
+    assert 'key="cy-landscape-shell"' in source
+    assert 'key="cy-landscape-plot-region"' in source
+    assert 'key="cy-landscape-rail"' in source
+    assert "st.columns([3.4, 1]" in source
+    assert 'key="cy-landscape-mode-panel"' in source
+    assert "st.status(" in source
     assert '"Landscape"' in source
     assert '"Hodge Ara"' in source
     assert '"h11"' in source

@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from cy_scout.app.landscape_plot import build_landscape_figure
+from cy_scout.app.ui import inject_global_styles, metric_row_html, result_header_html
 from cy_scout.config import DEFAULT_V4_LANDSCAPE_PATH
 from cy_scout.landscape import (
     HodgeSearchResult,
@@ -26,7 +27,7 @@ class LandscapePageData:
     pca_explained_variance_ratio: tuple[float, float, float]
 
 
-@st.cache_resource(show_spinner=False)
+@st.cache_resource(show_spinner="CICY kataloğu hazırlanıyor…")
 def _load_catalog_cached(path: str, mtime_ns: int, size: int) -> LandscapePageData:
     del mtime_ns, size
     bundle = load_v4_landscape_bundle(path)
@@ -81,14 +82,15 @@ def hodge_result_rows(result: HodgeSearchResult) -> list[dict[str, Any]]:
 def render_landscape_page() -> None:
     st.set_page_config(
         page_title="CICY Landscape | CY-Scout",
-        page_icon="🧭",
         layout="wide",
     )
-    st.title("CICY Feature Landscape — 3B PCA projeksiyonu")
-    st.caption(
-        "Bilinen klasik CICY kataloğunun öğrenilmiş özellik uzayındaki PCA "
-        "projeksiyonu. Fiziksel uzay, modül uzayı veya matematiksel kanıt değildir."
-    )
+    inject_global_styles()
+    with st.container(key="cy-landscape-shell"):
+        st.title("CICY Feature Landscape — 3B PCA projeksiyonu")
+        st.caption(
+            "Bilinen klasik CICY kataloğunun öğrenilmiş özellik uzayındaki PCA "
+            "projeksiyonu. Fiziksel uzay, modül uzayı veya matematiksel kanıt değildir."
+        )
 
     path = Path(DEFAULT_V4_LANDSCAPE_PATH).expanduser()
     try:
@@ -115,56 +117,69 @@ def render_landscape_page() -> None:
     artifact_identity = (str(path.resolve()), file_stat.st_mtime_ns, file_stat.st_size)
     _initialize_page_state(frame, artifact_identity)
 
-    mode_column, color_column = st.columns([2, 1])
-    with mode_column:
-        mode = st.segmented_control(
-            "Görünüm modu",
-            options=("Landscape", "Hodge Ara"),
-            selection_mode="single",
-            default="Landscape",
-            key="landscape_mode",
-            label_visibility="collapsed",
-            width="stretch",
-        )
-    with color_column:
-        color_by = st.selectbox(
-            "Noktaları renklendir",
-            options=("h21", "h11", "Euler"),
-            key="landscape_color_by",
-        )
+    with st.container(key="cy-landscape-workspace"):
+        plot_column, rail_column = st.columns([3.4, 1], gap="large")
 
-    _render_catalog_metrics(frame, page_data.pca_explained_variance_ratio)
-    hodge_result = None
-    if mode == "Hodge Ara":
-        hodge_result = _render_hodge_search(frame)
-    else:
-        st.caption(
-            "Haritayı döndürmek için sürükle, yakınlaştırmak için kaydır ve "
-            "ayrıntı için bir noktaya gel."
-        )
+        with rail_column:
+            with st.container(key="cy-landscape-rail"):
+                mode = st.segmented_control(
+                    "Görünüm modu",
+                    options=("Landscape", "Hodge Ara"),
+                    selection_mode="single",
+                    default="Landscape",
+                    key="landscape_mode",
+                    label_visibility="collapsed",
+                    width="stretch",
+                )
+                color_by = st.selectbox(
+                    "Noktaları renklendir",
+                    options=("h21", "h11", "Euler"),
+                    key="landscape_color_by",
+                )
+                _render_catalog_metrics(
+                    frame,
+                    page_data.pca_explained_variance_ratio,
+                )
+                with st.container(key="cy-landscape-mode-panel"):
+                    hodge_result = (
+                        _render_hodge_search(frame) if mode == "Hodge Ara" else None
+                    )
+                    _render_record_picker(frame)
+                    _render_selected_record(
+                        frame,
+                        st.session_state["landscape_selected_cicy_id"],
+                    )
 
-    _render_record_picker(frame)
-    selected_cicy_id = st.session_state["landscape_selected_cicy_id"]
-    highlighted_pairs = hodge_result.pairs[:3] if hodge_result is not None else ()
+        selected_cicy_id = st.session_state["landscape_selected_cicy_id"]
+        highlighted_pairs = hodge_result.pairs[:3] if hodge_result is not None else ()
 
-    try:
-        figure = build_landscape_figure(
-            frame,
-            color_by=color_by,
-            highlighted_pairs=highlighted_pairs,
-            selected_cicy_id=selected_cicy_id,
-        )
-        event = st.plotly_chart(
-            figure,
-            key="cicy-landscape-plot",
-            on_select="rerun",
-            selection_mode="points",
-            width="stretch",
-            height=720,
-        )
-    except Exception as exc:
-        st.warning(f"3B harita şu anda oluşturulamadı: {exc}")
-        event = None
+        with plot_column:
+            with st.container(key="cy-landscape-plot-region"):
+                st.caption(
+                    "Haritayı döndürmek için sürükle, yakınlaştırmak için kaydır ve "
+                    "ayrıntı için bir noktaya gel."
+                )
+                try:
+                    figure = build_landscape_figure(
+                        frame,
+                        color_by=color_by,
+                        highlighted_pairs=highlighted_pairs,
+                        selected_cicy_id=selected_cicy_id,
+                    )
+                    event = st.plotly_chart(
+                        figure,
+                        key="cicy-landscape-plot",
+                        on_select="rerun",
+                        selection_mode="points",
+                        width="stretch",
+                        height=720,
+                    )
+                except Exception as exc:
+                    st.warning(f"3B harita şu anda oluşturulamadı: {exc}")
+                    event = None
+
+                if hodge_result is not None:
+                    _render_hodge_results(hodge_result)
 
     event_cicy_id = selected_cicy_id_from_event(event)
     if (
@@ -174,9 +189,6 @@ def render_landscape_page() -> None:
         st.session_state["landscape_last_plot_selection"] = event_cicy_id
         st.session_state["landscape_selected_cicy_id"] = event_cicy_id
         st.rerun()
-
-    _render_selected_record(frame, st.session_state["landscape_selected_cicy_id"])
-
 
 def _initialize_page_state(
     frame: pd.DataFrame, artifact_identity: tuple[str, int, int]
@@ -197,21 +209,25 @@ def _initialize_page_state(
 def _render_catalog_metrics(
     frame: pd.DataFrame, pca_explained_variance_ratio: tuple[float, float, float]
 ) -> None:
-    record_metric, group_metric, hodge_metric, pca_metric = st.columns(4)
-    record_metric.metric("Katalog kaydı", f"{len(frame):,}")
-    group_metric.metric("Yapısal grup", f"{frame['group_id'].nunique():,}")
-    hodge_metric.metric(
-        "Farklı Hodge çifti",
-        f"{frame[['h11', 'h21']].drop_duplicates().shape[0]:,}",
-    )
-    pca_metric.metric(
-        "3B'de gösterilen varyans",
-        f"{sum(pca_explained_variance_ratio):.1%}",
-    )
+    with st.container(key="cy-catalog-metrics"):
+        st.html(metric_row_html("Katalog kaydı", f"{len(frame):,}"))
+        st.html(metric_row_html("Yapısal grup", f"{frame['group_id'].nunique():,}"))
+        st.html(
+            metric_row_html(
+                "Farklı Hodge çifti",
+                f"{frame[['h11', 'h21']].drop_duplicates().shape[0]:,}",
+            )
+        )
+        st.html(
+            metric_row_html(
+                "3B'de gösterilen varyans",
+                f"{sum(pca_explained_variance_ratio):.1%}",
+            )
+        )
 
 
 def _render_hodge_search(frame: pd.DataFrame) -> HodgeSearchResult | None:
-    st.subheader("Hodge çifti ara")
+    st.html(result_header_html("Hodge çifti ara"))
     st.caption(
         f"Katalog aralıkları: h11={frame['h11'].min()}–{frame['h11'].max()}, "
         f"h21={frame['h21'].min()}–{frame['h21'].max()}. "
@@ -222,39 +238,47 @@ def _render_hodge_search(frame: pd.DataFrame) -> HodgeSearchResult | None:
     default_h21 = previous.query_h21 if previous is not None else int(frame["h21"].min())
 
     with st.form("landscape_hodge_search_form", clear_on_submit=False):
-        h11_column, h21_column, submit_column = st.columns([1, 1, 1])
+        h11_column, h21_column = st.columns(2)
         with h11_column:
             h11 = st.number_input("h11", min_value=0, value=default_h11, step=1)
         with h21_column:
             h21 = st.number_input("h21", min_value=0, value=default_h21, step=1)
-        with submit_column:
-            st.write("")
-            submitted = st.form_submit_button("Katalogda ara", type="primary")
+        submitted = st.form_submit_button(
+            "Katalogda ara",
+            type="primary",
+            width="stretch",
+        )
 
     if submitted:
-        try:
-            st.session_state["landscape_hodge_result"] = search_hodge_pairs(
-                frame, int(h11), int(h21)
-            )
-        except ValueError as exc:
-            st.error(str(exc))
+        with st.status("Hodge komşuları aranıyor…", expanded=False) as status:
+            try:
+                st.session_state["landscape_hodge_result"] = search_hodge_pairs(
+                    frame, int(h11), int(h21)
+                )
+            except ValueError as exc:
+                status.update(label="Hodge araması tamamlanamadı.", state="error")
+                st.error(str(exc))
+            else:
+                status.update(label="Hodge komşuları hazır.", state="complete")
 
-    result = st.session_state.get("landscape_hodge_result")
-    if result is None:
-        return None
-    if result.exact:
-        st.success(
-            f"Tam katalog eşleşmesi: (h11, h21) = "
-            f"({result.query_h11}, {result.query_h21}); "
-            f"{result.pairs[0].record_count} kayıt."
-        )
-    else:
-        st.info(
-            "Tam eşleşme yok. Aşağıdakiler Manhattan Hodge uzaklığına "
-            "göre yakın katalog değerleridir; model tahmini değildir."
-        )
-    st.dataframe(hodge_result_rows(result), hide_index=True, width="stretch")
-    return result
+    return st.session_state.get("landscape_hodge_result")
+
+
+def _render_hodge_results(result: HodgeSearchResult) -> None:
+    with st.container(key="cy-hodge-results"):
+        st.html(result_header_html("Hodge arama sonuçları", "01"))
+        if result.exact:
+            st.success(
+                f"Tam katalog eşleşmesi: (h11, h21) = "
+                f"({result.query_h11}, {result.query_h21}); "
+                f"{result.pairs[0].record_count} kayıt."
+            )
+        else:
+            st.info(
+                "Tam eşleşme yok. Aşağıdakiler Manhattan Hodge uzaklığına "
+                "göre yakın katalog değerleridir; model tahmini değildir."
+            )
+        st.dataframe(hodge_result_rows(result), hide_index=True, width="stretch")
 
 
 def _render_record_picker(frame: pd.DataFrame) -> None:
@@ -277,12 +301,14 @@ def _render_selected_record(frame: pd.DataFrame, cicy_id: str | None) -> None:
     record = find_catalog_record(frame, cicy_id)
     if record is None:
         return
-    st.subheader(f"Seçili kayıt · CICY {record['cicy_id']}")
-    h11_metric, h21_metric, euler_metric, shape_metric, group_metric = st.columns(5)
-    h11_metric.metric("h11", int(record["h11"]))
-    h21_metric.metric("h21", int(record["h21"]))
-    euler_metric.metric("Euler", int(record["euler"]))
-    shape_metric.metric(
-        "Matris boyutu", f"{record['matrix_shape'][0]} × {record['matrix_shape'][1]}"
+    st.html(result_header_html(f"Seçili kayıt · CICY {record['cicy_id']}"))
+    st.html(metric_row_html("h11", int(record["h11"])))
+    st.html(metric_row_html("h21", int(record["h21"])))
+    st.html(metric_row_html("Euler", int(record["euler"])))
+    st.html(
+        metric_row_html(
+            "Matris boyutu",
+            f"{record['matrix_shape'][0]} × {record['matrix_shape'][1]}",
+        )
     )
-    group_metric.metric("Grup ID", int(record["group_id"]))
+    st.html(metric_row_html("Grup ID", int(record["group_id"])))
