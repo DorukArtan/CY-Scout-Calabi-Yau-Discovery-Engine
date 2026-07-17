@@ -17,6 +17,13 @@ HIGHLIGHT_COLORS = ("#FFD166", "#EF476F", "#06D6A0")
 HIGHLIGHT_SYMBOLS = ("diamond", "cross", "square")
 SCENE_REVISION = "cy-scout-v4-landscape"
 SELECTION_REVISION = "cy-scout-v4-landscape-selection"
+UI_FONT = (
+    "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "
+    "Segoe UI, sans-serif"
+)
+PAGE_BACKGROUND = "#07101A"
+PLOT_BACKGROUND = "#06111E"
+SURFACE_BACKGROUND = "#0D1925"
 
 
 def build_landscape_figure(
@@ -40,10 +47,12 @@ def build_landscape_figure(
         "colorscale": colorscale,
         "showscale": True,
         "colorbar": {
-            "title": {"text": color_label},
-            "thickness": 12,
-            "len": 0.72,
+            "title": {"text": color_label, "font": {"color": "#E7EEF5", "size": 11}},
+            "thickness": 10,
+            "len": 0.58,
             "outlinewidth": 0,
+            "tickfont": {"color": "#91A3B5", "size": 10},
+            "xpad": 6,
         },
     }
     if color_by == "Euler":
@@ -106,14 +115,34 @@ def build_landscape_figure(
                     y=selected["y"],
                     z=selected["z"],
                     mode="markers",
+                    name="Seçili kayıt vurgusu",
+                    uid="selected-cicy-halo",
+                    showlegend=False,
+                    marker={
+                        "size": 22,
+                        "color": "#48C8E8",
+                        "symbol": "circle",
+                        "opacity": 0.22,
+                        "line": {"color": "#48C8E8", "width": 1},
+                    },
+                    customdata=_custom_data(selected),
+                    hoverinfo="skip",
+                )
+            )
+            figure.add_trace(
+                go.Scatter3d(
+                    x=selected["x"],
+                    y=selected["y"],
+                    z=selected["z"],
+                    mode="markers",
                     name=f"Seçili CICY {selected_cicy_id}",
                     uid="selected-cicy-record",
                     marker={
-                        "size": 13,
-                        "color": "#FFFFFF",
-                        "symbol": "diamond-open",
+                        "size": 11,
+                        "color": "#E7EEF5",
+                        "symbol": "diamond",
                         "opacity": 1,
-                        "line": {"color": "#00D4FF", "width": 4},
+                        "line": {"color": "#48C8E8", "width": 3},
                     },
                     customdata=_custom_data(selected),
                     hovertemplate="<b>Seçili kayıt</b><br>" + _hover_template(),
@@ -122,6 +151,9 @@ def build_landscape_figure(
 
     figure.update_layout(
         template="plotly_dark",
+        paper_bgcolor=PAGE_BACKGROUND,
+        plot_bgcolor=PAGE_BACKGROUND,
+        font={"family": UI_FONT, "color": "#E7EEF5", "size": 12},
         title={
             "text": "CICY Feature Landscape — 3B PCA projeksiyonu",
             "x": 0.02,
@@ -132,25 +164,32 @@ def build_landscape_figure(
         uirevision=SCENE_REVISION,
         selectionrevision=SELECTION_REVISION,
         hovermode="closest",
-        margin={"l": 0, "r": 0, "t": 72, "b": 58},
+        hoverlabel={
+            "bgcolor": SURFACE_BACKGROUND,
+            "bordercolor": "rgba(72, 200, 232, 0.46)",
+            "font": {"family": UI_FONT, "color": "#E7EEF5", "size": 12},
+            "namelength": -1,
+        },
+        transition={"duration": 240, "easing": "cubic-in-out"},
+        margin={"l": 0, "r": 0, "t": 64, "b": 50},
         legend={
             "orientation": "v",
             "yanchor": "top",
             "y": 0.91,
             "xanchor": "left",
             "x": 0.01,
-            "bgcolor": "rgba(8, 17, 31, 0.78)",
-            "bordercolor": "rgba(170, 182, 197, 0.35)",
+            "bgcolor": "rgba(13, 25, 37, 0.88)",
+            "bordercolor": "rgba(145, 163, 181, 0.20)",
             "borderwidth": 1,
-            "font": {"size": 10},
+            "font": {"color": "#91A3B5", "size": 10},
         },
         scene={
             "dragmode": "orbit",
             "aspectmode": "data",
-            "xaxis": {"title": "PCA 1", "showspikes": False},
-            "yaxis": {"title": "PCA 2", "showspikes": False},
-            "zaxis": {"title": "PCA 3", "showspikes": False},
-            "bgcolor": "#08111F",
+            "xaxis": _axis_layout("PCA 1"),
+            "yaxis": _axis_layout("PCA 2"),
+            "zaxis": _axis_layout("PCA 3"),
+            "bgcolor": PLOT_BACKGROUND,
         },
         annotations=[
             {
@@ -169,6 +208,19 @@ def build_landscape_figure(
         ],
     )
     return figure
+
+
+def _axis_layout(title: str) -> dict[str, object]:
+    return {
+        "title": {"text": title, "font": {"color": "#91A3B5", "size": 11}},
+        "showspikes": False,
+        "showbackground": True,
+        "backgroundcolor": PLOT_BACKGROUND,
+        "gridcolor": "rgba(145, 163, 181, 0.14)",
+        "linecolor": "rgba(145, 163, 181, 0.25)",
+        "zerolinecolor": "rgba(72, 200, 232, 0.20)",
+        "tickfont": {"color": "#6F8497", "size": 9},
+    }
 
 
 def _custom_data(frame: pd.DataFrame) -> np.ndarray:

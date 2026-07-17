@@ -95,10 +95,13 @@ def test_adds_selected_record_above_highlights(catalog_frame: pd.DataFrame):
         selected_cicy_id="2",
     )
 
-    selected = figure.data[-1]
+    halo, selected = figure.data[-2:]
+    assert halo.uid == "selected-cicy-halo"
     assert selected.uid == "selected-cicy-record"
+    assert halo.marker.size > selected.marker.size
+    assert halo.marker.opacity < selected.marker.opacity
+    assert halo.customdata[0][0] == "2"
     assert selected.name == "Seçili CICY 2"
-    assert selected.marker.size > figure.data[1].marker.size
     assert selected.customdata[0][0] == "2"
 
 
@@ -117,6 +120,13 @@ def test_figure_keeps_scene_identity_and_scientific_disclaimer(
     assert "fiziksel uzay" in annotation_text
     assert "modül uzayı" in annotation_text
     assert figure.layout.scene.dragmode == "orbit"
+    assert figure.layout.paper_bgcolor == "#07101A"
+    assert figure.layout.plot_bgcolor == "#07101A"
+    assert figure.layout.scene.bgcolor == "#06111E"
+    assert figure.layout.transition.duration == 240
+    assert figure.layout.transition.easing == "cubic-in-out"
+    assert figure.layout.hoverlabel.bgcolor == "#0D1925"
+    assert figure.layout.font.family.startswith("Inter")
 
 
 def test_legend_stays_below_title_without_horizontal_trace_collisions(
@@ -133,4 +143,4 @@ def test_legend_stays_below_title_without_horizontal_trace_collisions(
     assert figure.layout.legend.orientation == "v"
     assert figure.layout.legend.yanchor == "top"
     assert figure.layout.legend.y <= 0.92
-    assert figure.layout.legend.bgcolor == "rgba(8, 17, 31, 0.78)"
+    assert figure.layout.legend.bgcolor == "rgba(13, 25, 37, 0.88)"
