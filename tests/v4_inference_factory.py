@@ -6,6 +6,7 @@ import json
 import zipfile
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from cy_scout.models.v4_network import BipartiteCICYNetV4
@@ -23,33 +24,51 @@ H21_CLASSES = list(range(15, 79))
 ENSEMBLE_SEEDS = (42, 314, 2718)
 
 
-def _checkpoint_bytes(seed: int) -> bytes:
+def _checkpoint_bytes(seed: int, mutation: str | None = None) -> bytes:
     torch.manual_seed(seed)
     model = BipartiteCICYNetV4(
         **ARCHITECTURE,
         h11_class_count=len(H11_CLASSES),
         h21_class_count=len(H21_CLASSES),
     )
+    checkpoint = {
+        "seed": seed,
+        "state_dict": model.state_dict(),
+        "architecture": ARCHITECTURE,
+        "matrix_spec": MATRIX_SPEC,
+        "h11_classes": H11_CLASSES,
+        "h21_classes": H21_CLASSES,
+    }
+    if seed == ENSEMBLE_SEEDS[0]:
+        if mutation == "checkpoint_seed":
+            checkpoint["seed"] = 999
+        elif mutation == "checkpoint_architecture":
+            checkpoint["architecture"] = {**ARCHITECTURE, "hidden_width": 191}
+        elif mutation == "checkpoint_matrix_spec":
+            checkpoint["matrix_spec"] = {**MATRIX_SPEC, "max_rows": 11}
+        elif mutation == "numpy_scalar_metadata":
+            checkpoint["matrix_spec"] = {
+                **MATRIX_SPEC,
+                "max_rows": np.int64(MATRIX_SPEC["max_rows"]),
+            }
+        elif mutation == "checkpoint_classes":
+            checkpoint["h11_classes"] = list(reversed(H11_CLASSES))
+        elif mutation == "checkpoint_state_dict":
+            checkpoint["state_dict"] = dict(model.state_dict())
+            checkpoint["state_dict"].pop("h11_head.bias")
+        elif mutation == "corrupt_checkpoint":
+            return b"not a torch checkpoint"
+
     output = io.BytesIO()
-    torch.save(
-        {
-            "seed": seed,
-            "state_dict": model.state_dict(),
-            "architecture": ARCHITECTURE,
-            "matrix_spec": MATRIX_SPEC,
-            "h11_classes": H11_CLASSES,
-            "h21_classes": H21_CLASSES,
-        },
-        output,
-    )
+    torch.save(checkpoint, output)
     return output.getvalue()
 
 
-def write_v4_inference_bundle(path: Path) -> Path:
+def write_v4_inference_bundle(path: Path, *, mutation: str | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     member_bytes = dict(V4_INFERENCE_MEMBER_BYTES)
     for seed in ENSEMBLE_SEEDS:
-        member_bytes[f"model_state_seed_{seed}.pt"] = _checkpoint_bytes(seed)
+        member_bytes[f"model_state_seed_{seed}.pt"] = _checkpoint_bytes(seed, mutation)
 
     manifest = {
         "artifact_version": 4,

@@ -49,9 +49,9 @@ def _preprocessing() -> dict[str, object]:
 
 def _inference_reference() -> dict[str, np.ndarray]:
     return {
-        "train_embeddings": np.arange(576, dtype=np.float32).reshape(3, 192),
-        "train_h21_indices": np.asarray([0, 31, 63], dtype=np.int64),
-        "train_sample_weights": np.asarray([1.0, 2.0, 3.0], dtype=np.float32),
+        "train_embeddings": np.arange(960, dtype=np.float32).reshape(5, 192),
+        "train_h21_indices": np.asarray([0, 15, 31, 47, 63], dtype=np.int64),
+        "train_sample_weights": np.asarray([1.0, 1.5, 2.0, 2.5, 3.0], dtype=np.float32),
         "embedding_scaler_mean": np.zeros(192, dtype=np.float64),
         "embedding_scaler_scale": np.ones(192, dtype=np.float64),
     }
@@ -95,13 +95,13 @@ def _member_bytes(mutation: str | None) -> dict[str, bytes]:
     elif mutation == "missing_npz_array":
         del inference_reference["train_sample_weights"]
     elif mutation == "embedding_width":
-        inference_reference["train_embeddings"] = np.zeros((3, 191), dtype=np.float32)
+        inference_reference["train_embeddings"] = np.zeros((5, 191), dtype=np.float32)
     elif mutation == "class_index":
-        inference_reference["train_h21_indices"] = np.asarray([0, 31, 64], dtype=np.int64)
+        inference_reference["train_h21_indices"] = np.asarray([0, 15, 31, 47, 64], dtype=np.int64)
     elif mutation == "negative_weight":
-        inference_reference["train_sample_weights"] = np.asarray([-1.0, 2.0, 3.0])
+        inference_reference["train_sample_weights"][0] = -1.0
     elif mutation == "nonfinite_weight":
-        inference_reference["train_sample_weights"] = np.asarray([np.nan, 2.0, 3.0])
+        inference_reference["train_sample_weights"][0] = np.nan
     elif mutation == "zero_scaler_scale":
         inference_reference["embedding_scaler_scale"][0] = 0.0
     elif mutation == "pca_shape":

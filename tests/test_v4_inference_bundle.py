@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -48,7 +50,20 @@ def test_loads_v4_inference_metadata_without_importing_torch(tmp_path: Path):
     assert bundle.train_embeddings.shape[1] == 192
     assert bundle.pair_bonus.shape == (17, 64)
     assert set(bundle.checkpoint_bytes) == set(bundle.model_payloads)
-    assert "torch" not in sys.modules
+
+
+def test_inference_metadata_loader_does_not_import_torch(tmp_path: Path):
+    path = write_v4_archive(tmp_path / "v4.zip")
+    code = (
+        "import sys; "
+        "from cy_scout.models.v4_bundle import load_v4_inference_bundle_data; "
+        f"load_v4_inference_bundle_data({str(path)!r}); "
+        "assert 'torch' not in sys.modules"
+    )
+
+    project_root = Path(__file__).resolve().parents[1]
+    environment = {**os.environ, "PYTHONPATH": str(project_root / "src")}
+    subprocess.run([sys.executable, "-c", code], check=True, env=environment)
 
 
 def test_inference_bundle_does_not_require_landscape_members(tmp_path: Path):
