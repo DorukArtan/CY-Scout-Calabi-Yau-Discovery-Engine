@@ -1,0 +1,1 @@
+"""Artifact archive validation contracts."""
