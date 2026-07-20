@@ -26,6 +26,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 notebook = ["jupyter", "ipykernel", "matplotlib"]
+inference = ["torch>=2.4,<3"]
 
 [project.scripts]
 cy-scout = "cy_scout.cli:main"
