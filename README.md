@@ -6,8 +6,8 @@ CY-Scout is a local research-oriented Python MVP for analyzing CICY-style Calabi
 
 - Validates CICY-style matrix inputs deterministically.
 - Extracts reusable tabular features from matrices.
-- Provides a standalone baseline training workflow for Google Colab.
-- Loads trained artifacts only when they exist.
+- Provides a standalone V4 ensemble training workflow for Google Colab.
+- Runs all three exported V4 checkpoints locally when the inference extra is installed.
 - Returns helpful missing-model messages before artifacts exist.
 - Exposes CLI, FastAPI, Streamlit, and a standalone Colab notebook.
 
@@ -32,8 +32,16 @@ Deterministic validation is separate from ML prediction.
 
 ## Setup
 
+Base installation, including the PyTorch-free landscape:
+
 ```bash
 pip install -e ".[dev,notebook]"
+```
+
+To activate live predictions from the trained V4 ZIP:
+
+```bash
+pip install -e ".[inference]"
 ```
 
 ## Tests
@@ -50,7 +58,9 @@ cy-scout predict --matrix "[[3,0,1],[0,3,1]]"
 cy-scout train-info
 ```
 
-Prediction before training should return a structured warning instead of crashing.
+Place `cy_scout_model_bundle_v4.zip` at
+`artifacts/models/cy_scout_model_bundle_v4.zip`. Missing or incompatible artifacts
+return a structured warning instead of silently using another model.
 
 ## API
 
@@ -86,8 +96,8 @@ the pair is absent, it lists the five nearest distinct catalog pairs using
 `abs(Δh11) + abs(Δh21)` and highlights the first three.
 
 This view is a catalog visualization, not physical space, moduli space, a model
-prediction, or mathematical proof. Stage 1 does not load the PyTorch ensemble and
-does not position a newly entered matrix.
+prediction, or mathematical proof. The landscape page itself remains PyTorch-free
+and does not position a newly entered matrix.
 
 ## Google Colab Training
 
@@ -99,8 +109,9 @@ Upload `cy_scout_cicy3_dataset.zip` to Google Drive, set `ZIP_PATH` and `OUTPUT_
 - `metrics_v4.json`
 - `split_manifest_v4.json`
 
-The V4 bundle's known-catalog landscape is connected to the local Streamlit page.
-V4 neural-network inference is not yet connected to local Streamlit/API prediction.
+The V4 bundle's known-catalog landscape and three-checkpoint neural ensemble are
+connected to the existing Streamlit, API, and CLI prediction boundary. Predictions
+are empirical ML estimates, not mathematical proofs.
 
 ## Optional Foundry Local
 

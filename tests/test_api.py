@@ -1,3 +1,5 @@
+import importlib.util
+
 from fastapi.testclient import TestClient
 
 from cy_scout.api.main import app
@@ -12,7 +14,7 @@ def test_health_works():
     assert response.json() == {"status": "ok"}
 
 
-def test_predict_works_without_trained_model():
+def test_predict_respects_the_optional_v4_inference_runtime():
     client = TestClient(app)
 
     response = client.post(
@@ -23,5 +25,12 @@ def test_predict_works_without_trained_model():
     assert response.status_code == 200
     body = response.json()
     assert body["valid"] is True
-    assert body["h11"] is None
-    assert any("Colab" in warning for warning in body["warnings"])
+    if importlib.util.find_spec("torch") is None:
+        assert body["h11"] is None
+        assert body["uncertainty"] == {"status": "inference_dependency_error"}
+    else:
+        assert body["h11"] is not None
+        assert body["h21"] is not None
+        assert body["euler"] == 2 * (
+            body["h11"]["prediction"] - body["h21"]["prediction"]
+        )

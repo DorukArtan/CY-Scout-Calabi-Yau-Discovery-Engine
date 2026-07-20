@@ -17,8 +17,8 @@ def test_missing_model_returns_structured_result(tmp_path: Path):
     assert any("Colab" in warning for warning in result.warnings)
     warning = result.warnings[0]
     assert "notebooks/cy_scout_colab_training.ipynb" in warning
-    assert "cy_scout_model_bundle.joblib" in warning
-    assert "not yet connected to local prediction" in warning
+    assert "cy_scout_model_bundle_v4.zip" in warning
+    assert '.[inference]' in warning
 
 
 def test_invalid_matrix_returns_no_hodge_predictions(tmp_path: Path):

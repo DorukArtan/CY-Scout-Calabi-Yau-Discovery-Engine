@@ -6,15 +6,23 @@ from cy_scout.config import DEFAULT_INDEX_PATH, DEFAULT_MODEL_PATH
 from cy_scout.domain.cicy import validate_cicy_matrix
 from cy_scout.foundry.explainer import explain_with_foundry_or_fallback
 from cy_scout.models.baseline import BaselineHodgeModel
-from cy_scout.schemas import PredictionResult
+from cy_scout.models.inference import (
+    InferenceCompatibilityError,
+    InferenceDependencyError,
+    InferenceInputError,
+    InferenceNumericalError,
+    TargetInference,
+)
+from cy_scout.schemas import HodgeDistributionItem, HodgePrediction, PredictionResult
 from cy_scout.similarity.nearest import NearestCICYIndex
 from cy_scout.uncertainty.scoring import probability_entropy
 
 COLAB_TRAINING_MESSAGE = (
     "No trained local model artifact was found. Use "
     "notebooks/cy_scout_colab_training.ipynb in Google Colab. It exports "
-    "cy_scout_model_bundle.joblib to Google Drive; that standalone bundle is "
-    "not yet connected to local prediction."
+    "cy_scout_model_bundle_v4.zip; place it at "
+    "artifacts/models/cy_scout_model_bundle_v4.zip and install live inference with "
+    "pip install -e \".[inference]\"."
 )
 
 
@@ -60,9 +68,51 @@ def predict(
             result.explanation = explain_with_foundry_or_fallback(result)
         return result
 
-    model = BaselineHodgeModel.load(resolved_model_path)
-    h11, h21 = model.predict_matrix(matrix, top_k=top_k)
-    euler = 2 * (h11.prediction - h21.prediction)
+    if resolved_model_path.suffix.lower() == ".zip":
+        try:
+            from cy_scout.models.v4_inference import load_v4_inference_engine
+
+            inference = load_v4_inference_engine(resolved_model_path).infer(
+                matrix,
+                top_k=top_k,
+            )
+        except InferenceDependencyError as exc:
+            return _inference_error_result(
+                validation,
+                exc,
+                "inference_dependency_error",
+                include_explanation,
+            )
+        except InferenceCompatibilityError as exc:
+            return _inference_error_result(
+                validation,
+                exc,
+                "inference_compatibility_error",
+                include_explanation,
+            )
+        except InferenceInputError as exc:
+            return _inference_error_result(
+                validation,
+                exc,
+                "inference_input_error",
+                include_explanation,
+            )
+        except InferenceNumericalError as exc:
+            return _inference_error_result(
+                validation,
+                exc,
+                "inference_numerical_error",
+                include_explanation,
+            )
+        h11 = _hodge_prediction(inference.h11)
+        h21 = _hodge_prediction(inference.h21)
+        euler = inference.euler
+        warnings = [inference.notice]
+    else:
+        model = BaselineHodgeModel.load(resolved_model_path)
+        h11, h21 = model.predict_matrix(matrix, top_k=top_k)
+        euler = 2 * (h11.prediction - h21.prediction)
+        warnings = []
     nearest_examples = []
     if index_path is not None and Path(index_path).exists():
         nearest_examples = NearestCICYIndex.load(index_path).query(matrix, k=top_k)
@@ -79,7 +129,40 @@ def predict(
         },
         nearest_examples=nearest_examples,
         explanation=None,
-        warnings=[],
+        warnings=warnings,
+    )
+    if include_explanation:
+        result.explanation = explain_with_foundry_or_fallback(result)
+    return result
+
+
+def _hodge_prediction(target: TargetInference) -> HodgePrediction:
+    return HodgePrediction(
+        prediction=target.prediction,
+        confidence=target.confidence,
+        top_k=[
+            HodgeDistributionItem(value=value, probability=probability)
+            for value, probability in target.top_k
+        ],
+    )
+
+
+def _inference_error_result(
+    validation,
+    error: RuntimeError,
+    status: str,
+    include_explanation: bool,
+) -> PredictionResult:
+    result = PredictionResult(
+        valid=True,
+        validation=validation,
+        h11=None,
+        h21=None,
+        euler=None,
+        uncertainty={"status": status},
+        nearest_examples=[],
+        explanation=None,
+        warnings=[str(error)],
     )
     if include_explanation:
         result.explanation = explain_with_foundry_or_fallback(result)
