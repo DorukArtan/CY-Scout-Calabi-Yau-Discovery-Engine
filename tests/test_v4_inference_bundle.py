@@ -47,13 +47,19 @@ def test_loads_v4_inference_metadata_without_importing_torch(tmp_path: Path):
     )
     assert bundle.train_embeddings.shape[1] == 192
     assert bundle.pair_bonus.shape == (17, 64)
-    assert bundle.pca_components.shape == (3, 192)
-    assert bundle.reference_embeddings.shape == (3, 192)
-    assert bundle.reference_coordinates_3d.shape == (3, 3)
-    assert bundle.reference_group_ids.shape == (3,)
-    assert bundle.different_group_distances.shape == (3,)
     assert set(bundle.checkpoint_bytes) == set(bundle.model_payloads)
     assert "torch" not in sys.modules
+
+
+def test_inference_bundle_does_not_require_landscape_members(tmp_path: Path):
+    path = write_v4_archive(tmp_path / "v4.zip", include_landscape=False)
+
+    bundle = load_v4_inference_bundle_data(path)
+
+    assert bundle.ensemble_seeds == (42, 314, 2718)
+    assert bundle.train_embeddings.shape[1] == 192
+    assert not hasattr(bundle, "pca_components")
+    assert not hasattr(bundle, "reference_coordinates_3d")
 
 
 def test_loaded_metadata_is_immutable_and_numeric_state_is_read_only(tmp_path: Path):
@@ -61,8 +67,6 @@ def test_loaded_metadata_is_immutable_and_numeric_state_is_read_only(tmp_path: P
 
     with pytest.raises(ValueError):
         bundle.train_embeddings[0, 0] = 0.0
-    with pytest.raises(ValueError):
-        bundle.reference_embeddings[0, 0] = 0.0
     with pytest.raises(TypeError):
         bundle.architecture["hidden_width"] = 1
     with pytest.raises(TypeError):
@@ -88,11 +92,6 @@ def test_loaded_metadata_is_immutable_and_numeric_state_is_read_only(tmp_path: P
         ("negative_weight", "train_sample_weights"),
         ("nonfinite_weight", "train_sample_weights"),
         ("zero_scaler_scale", "embedding_scaler_scale"),
-        ("pca_shape", "pca_components"),
-        ("missing_landscape_reference", "reference_coordinates_3d"),
-        ("reference_shape", "different_group_distances"),
-        ("negative_reference_distance", "different_group_distances"),
-        ("nonfinite_values", "pca_mean"),
     ],
 )
 def test_rejects_incompatible_v4_inference_metadata(

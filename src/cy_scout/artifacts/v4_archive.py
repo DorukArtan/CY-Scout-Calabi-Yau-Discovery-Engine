@@ -12,16 +12,11 @@ from typing import Any
 
 V4_ARTIFACT_VERSION = 4
 V4_ARTIFACT_TYPE = "cy_scout_multitask_ensemble_landscape"
-V4_LANDSCAPE_MEMBERS = frozenset(
-    {"manifest.json", "landscape.npz", "reference_records.jsonl"}
-)
 V4_INFERENCE_MEMBERS = frozenset(
     {
         "manifest.json",
         "inference_reference.npz",
-        "landscape.npz",
         "preprocessing.json",
-        "reference_records.jsonl",
         "model_state_seed_42.pt",
         "model_state_seed_314.pt",
         "model_state_seed_2718.pt",

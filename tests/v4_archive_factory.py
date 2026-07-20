@@ -126,12 +126,24 @@ def _member_bytes(mutation: str | None) -> dict[str, bytes]:
     }
 
 
-V4_INFERENCE_MEMBER_BYTES = _member_bytes(None)
+V4_INFERENCE_MEMBER_BYTES = {
+    name: payload
+    for name, payload in _member_bytes(None).items()
+    if name not in {"landscape.npz", "reference_records.jsonl"}
+}
 
 
-def write_v4_archive(path: Path, *, mutation: str | None = None) -> Path:
+def write_v4_archive(
+    path: Path,
+    *,
+    mutation: str | None = None,
+    include_landscape: bool = True,
+) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     member_bytes = _member_bytes(mutation)
+    if not include_landscape:
+        member_bytes.pop("landscape.npz")
+        member_bytes.pop("reference_records.jsonl")
     checksums = {
         name: hashlib.sha256(payload).hexdigest() for name, payload in member_bytes.items()
     }

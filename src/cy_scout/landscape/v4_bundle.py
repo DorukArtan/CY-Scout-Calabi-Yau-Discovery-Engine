@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import zipfile
@@ -11,17 +12,11 @@ from typing import Any
 
 import numpy as np
 
-from cy_scout.artifacts.v4_archive import (
-    V4_ARTIFACT_TYPE,
-    V4_ARTIFACT_VERSION,
-    V4_LANDSCAPE_MEMBERS,
-    V4ArchiveCompatibilityError,
-    load_v4_archive,
+ARTIFACT_VERSION = 4
+ARTIFACT_TYPE = "cy_scout_multitask_ensemble_landscape"
+REQUIRED_MEMBERS = frozenset(
+    {"manifest.json", "landscape.npz", "reference_records.jsonl"}
 )
-
-ARTIFACT_VERSION = V4_ARTIFACT_VERSION
-ARTIFACT_TYPE = V4_ARTIFACT_TYPE
-REQUIRED_MEMBERS = V4_LANDSCAPE_MEMBERS
 REQUIRED_ARRAYS = frozenset(
     {
         "reference_embeddings",
@@ -55,13 +50,24 @@ def load_v4_landscape_bundle(path: str | Path) -> V4LandscapeBundle:
         raise FileNotFoundError(f"V4 landscape bundle not found: {bundle_path}")
 
     try:
-        archive = load_v4_archive(bundle_path, required_members=REQUIRED_MEMBERS)
-    except V4ArchiveCompatibilityError as exc:
-        raise V4LandscapeCompatibilityError(str(exc)) from exc
+        with zipfile.ZipFile(bundle_path) as archive:
+            _require_members(archive)
+            manifest_bytes = archive.read("manifest.json")
+            landscape_bytes = archive.read("landscape.npz")
+            records_bytes = archive.read("reference_records.jsonl")
+    except zipfile.BadZipFile as exc:
+        raise V4LandscapeCompatibilityError(
+            f"V4 landscape bundle is not a valid ZIP archive: {bundle_path}"
+        ) from exc
+    except OSError as exc:
+        raise V4LandscapeCompatibilityError(
+            f"V4 landscape bundle could not be read: {bundle_path}: {exc}"
+        ) from exc
 
-    manifest = dict(archive.manifest)
-    landscape_bytes = archive.members["landscape.npz"]
-    records_bytes = archive.members["reference_records.jsonl"]
+    manifest = _parse_manifest(manifest_bytes)
+    _validate_manifest(manifest)
+    _validate_checksum(manifest, "landscape.npz", landscape_bytes)
+    _validate_checksum(manifest, "reference_records.jsonl", records_bytes)
 
     arrays = _load_landscape_arrays(landscape_bytes)
     records = _parse_reference_records(records_bytes)
@@ -81,6 +87,53 @@ def load_v4_landscape_bundle(path: str | Path) -> V4LandscapeBundle:
         pca_explained_variance_ratio=arrays["pca_explained_variance_ratio"],
         reference_records=frozen_records,
     )
+
+
+def _require_members(archive: zipfile.ZipFile) -> None:
+    missing = sorted(REQUIRED_MEMBERS.difference(archive.namelist()))
+    if missing:
+        raise V4LandscapeCompatibilityError(
+            "V4 landscape bundle is missing required ZIP member(s): " + ", ".join(missing)
+        )
+
+
+def _parse_manifest(payload: bytes) -> dict[str, Any]:
+    try:
+        value = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise V4LandscapeCompatibilityError("manifest.json is not valid UTF-8 JSON") from exc
+    if not isinstance(value, dict):
+        raise V4LandscapeCompatibilityError("manifest.json must contain a JSON object")
+    return value
+
+
+def _validate_manifest(manifest: Mapping[str, Any]) -> None:
+    if manifest.get("artifact_version") != ARTIFACT_VERSION:
+        raise V4LandscapeCompatibilityError(
+            "Unsupported artifact_version: "
+            f"{manifest.get('artifact_version')!r}; expected {ARTIFACT_VERSION}"
+        )
+    if manifest.get("artifact_type") != ARTIFACT_TYPE:
+        raise V4LandscapeCompatibilityError(
+            "Unsupported artifact_type: "
+            f"{manifest.get('artifact_type')!r}; expected {ARTIFACT_TYPE!r}"
+        )
+    if not isinstance(manifest.get("member_checksums"), dict):
+        raise V4LandscapeCompatibilityError("manifest member_checksums must be a JSON object")
+
+
+def _validate_checksum(manifest: Mapping[str, Any], member: str, payload: bytes) -> None:
+    checksums = manifest["member_checksums"]
+    expected = checksums.get(member)
+    if not isinstance(expected, str) or len(expected) != 64:
+        raise V4LandscapeCompatibilityError(
+            f"manifest is missing a valid checksum for {member}"
+        )
+    actual = hashlib.sha256(payload).hexdigest()
+    if actual != expected.lower():
+        raise V4LandscapeCompatibilityError(
+            f"checksum mismatch for {member}: expected {expected}, got {actual}"
+        )
 
 
 def _load_landscape_arrays(payload: bytes) -> dict[str, np.ndarray]:
