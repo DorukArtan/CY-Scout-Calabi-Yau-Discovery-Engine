@@ -90,6 +90,8 @@ def _member_bytes(mutation: str | None) -> dict[str, bytes]:
         preprocessing["numeric_sigma"] = 1.6
     elif mutation == "pair_bonus_shape":
         preprocessing["pair_bonus"] = np.zeros((16, 64), dtype=np.float32).tolist()
+    elif mutation == "ragged_pair_bonus":
+        preprocessing["pair_bonus"] = [[0.0], [0.0, 1.0]]
     elif mutation == "missing_npz_array":
         del inference_reference["train_sample_weights"]
     elif mutation == "embedding_width":
@@ -104,6 +106,10 @@ def _member_bytes(mutation: str | None) -> dict[str, bytes]:
         inference_reference["embedding_scaler_scale"][0] = 0.0
     elif mutation == "pca_shape":
         landscape["pca_components"] = np.zeros((2, 192), dtype=np.float32)
+    elif mutation == "missing_landscape_reference":
+        del landscape["reference_coordinates_3d"]
+    elif mutation == "reference_shape":
+        landscape["different_group_distances"] = np.ones(2, dtype=np.float32)
     elif mutation == "nonfinite_values":
         landscape["pca_mean"][0] = np.inf
 

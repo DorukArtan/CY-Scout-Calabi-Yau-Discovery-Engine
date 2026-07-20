@@ -42,9 +42,18 @@ _INFERENCE_ARRAYS = frozenset(
         "embedding_scaler_scale",
     }
 )
+_LANDSCAPE_REFERENCE_ARRAYS = frozenset(
+    {
+        "reference_embeddings",
+        "reference_coordinates_3d",
+        "reference_group_ids",
+        "different_group_distances",
+    }
+)
 _PCA_ARRAYS = frozenset(
     {"pca_components", "pca_mean", "pca_explained_variance_ratio"}
 )
+_LANDSCAPE_ARRAYS = _LANDSCAPE_REFERENCE_ARRAYS | _PCA_ARRAYS
 
 
 @dataclass(frozen=True)
@@ -67,6 +76,10 @@ class V4InferenceBundleData:
     train_sample_weights: np.ndarray
     embedding_scaler_mean: np.ndarray
     embedding_scaler_scale: np.ndarray
+    reference_embeddings: np.ndarray
+    reference_coordinates_3d: np.ndarray
+    reference_group_ids: np.ndarray
+    different_group_distances: np.ndarray
     pca_components: np.ndarray
     pca_mean: np.ndarray
     pca_explained_variance_ratio: np.ndarray
@@ -103,9 +116,11 @@ def load_v4_inference_bundle_data(path: str | Path) -> V4InferenceBundleData:
     inference_arrays = _load_npz_arrays(
         archive.members["inference_reference.npz"], "inference_reference.npz", _INFERENCE_ARRAYS
     )
-    pca_arrays = _load_npz_arrays(archive.members["landscape.npz"], "landscape.npz", _PCA_ARRAYS)
+    landscape_arrays = _load_npz_arrays(
+        archive.members["landscape.npz"], "landscape.npz", _LANDSCAPE_ARRAYS
+    )
     _validate_inference_arrays(inference_arrays)
-    _validate_pca_arrays(pca_arrays)
+    _validate_landscape_arrays(landscape_arrays)
 
     checkpoints = MappingProxyType(
         {payload_name: archive.members[payload_name] for payload_name in model_payloads}
@@ -129,9 +144,13 @@ def load_v4_inference_bundle_data(path: str | Path) -> V4InferenceBundleData:
         train_sample_weights=inference_arrays["train_sample_weights"],
         embedding_scaler_mean=inference_arrays["embedding_scaler_mean"],
         embedding_scaler_scale=inference_arrays["embedding_scaler_scale"],
-        pca_components=pca_arrays["pca_components"],
-        pca_mean=pca_arrays["pca_mean"],
-        pca_explained_variance_ratio=pca_arrays["pca_explained_variance_ratio"],
+        reference_embeddings=landscape_arrays["reference_embeddings"],
+        reference_coordinates_3d=landscape_arrays["reference_coordinates_3d"],
+        reference_group_ids=landscape_arrays["reference_group_ids"],
+        different_group_distances=landscape_arrays["different_group_distances"],
+        pca_components=landscape_arrays["pca_components"],
+        pca_mean=landscape_arrays["pca_mean"],
+        pca_explained_variance_ratio=landscape_arrays["pca_explained_variance_ratio"],
         checkpoint_bytes=checkpoints,
     )
 
@@ -228,10 +247,18 @@ def _finite_positive_number(value: Any, name: str) -> float:
 
 
 def _json_float_array(value: Any, name: str) -> np.ndarray:
-    array = np.asarray(value)
+    try:
+        array = np.asarray(value)
+    except (TypeError, ValueError) as exc:
+        raise InferenceCompatibilityError(
+            f"{name} must be a rectangular numeric array"
+        ) from exc
     if not np.issubdtype(array.dtype, np.number):
         raise InferenceCompatibilityError(f"{name} must be numeric")
-    array = array.astype(np.float32, copy=True)
+    try:
+        array = array.astype(np.float32, copy=True)
+    except (TypeError, ValueError) as exc:
+        raise InferenceCompatibilityError(f"{name} must be numeric") from exc
     if not np.isfinite(array).all():
         raise InferenceCompatibilityError(f"{name} must contain only finite values")
     array.setflags(write=False)
@@ -291,7 +318,23 @@ def _validate_inference_arrays(arrays: Mapping[str, np.ndarray]) -> None:
     _freeze_arrays(arrays)
 
 
-def _validate_pca_arrays(arrays: Mapping[str, np.ndarray]) -> None:
+def _validate_landscape_arrays(arrays: Mapping[str, np.ndarray]) -> None:
+    embeddings = arrays["reference_embeddings"]
+    coordinates = arrays["reference_coordinates_3d"]
+    group_ids = arrays["reference_group_ids"]
+    distances = arrays["different_group_distances"]
+    if embeddings.ndim != 2 or embeddings.shape[0] == 0 or embeddings.shape[1] != 192:
+        raise InferenceCompatibilityError(
+            f"reference_embeddings must have shape (N, 192); got {embeddings.shape}"
+        )
+    if coordinates.shape != (embeddings.shape[0], 3):
+        raise InferenceCompatibilityError(
+            "reference_coordinates_3d must have shape (N, 3)"
+        )
+    if group_ids.shape != (embeddings.shape[0],):
+        raise InferenceCompatibilityError("reference_group_ids must have shape (N,)")
+    if distances.shape != (embeddings.shape[0],):
+        raise InferenceCompatibilityError("different_group_distances must have shape (N,)")
     if arrays["pca_components"].shape != (3, 192):
         raise InferenceCompatibilityError("pca_components must have shape (3, 192)")
     if arrays["pca_mean"].shape != (192,):
@@ -299,6 +342,8 @@ def _validate_pca_arrays(arrays: Mapping[str, np.ndarray]) -> None:
     if arrays["pca_explained_variance_ratio"].shape != (3,):
         raise InferenceCompatibilityError("pca_explained_variance_ratio must have shape (3,)")
     _require_finite_numeric(arrays)
+    if not np.issubdtype(group_ids.dtype, np.integer):
+        raise InferenceCompatibilityError("reference_group_ids must contain integers")
     _freeze_arrays(arrays)
 
 
