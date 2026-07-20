@@ -110,6 +110,8 @@ def _member_bytes(mutation: str | None) -> dict[str, bytes]:
         del landscape["reference_coordinates_3d"]
     elif mutation == "reference_shape":
         landscape["different_group_distances"] = np.ones(2, dtype=np.float32)
+    elif mutation == "negative_reference_distance":
+        landscape["different_group_distances"][0] = -1.0
     elif mutation == "nonfinite_values":
         landscape["pca_mean"][0] = np.inf
 

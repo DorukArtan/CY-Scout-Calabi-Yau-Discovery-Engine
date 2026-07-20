@@ -344,6 +344,8 @@ def _validate_landscape_arrays(arrays: Mapping[str, np.ndarray]) -> None:
     _require_finite_numeric(arrays)
     if not np.issubdtype(group_ids.dtype, np.integer):
         raise InferenceCompatibilityError("reference_group_ids must contain integers")
+    if np.any(distances < 0):
+        raise InferenceCompatibilityError("different_group_distances must be nonnegative")
     _freeze_arrays(arrays)
 
 

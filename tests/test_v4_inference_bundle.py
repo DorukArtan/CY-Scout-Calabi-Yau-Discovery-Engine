@@ -91,6 +91,7 @@ def test_loaded_metadata_is_immutable_and_numeric_state_is_read_only(tmp_path: P
         ("pca_shape", "pca_components"),
         ("missing_landscape_reference", "reference_coordinates_3d"),
         ("reference_shape", "different_group_distances"),
+        ("negative_reference_distance", "different_group_distances"),
         ("nonfinite_values", "pca_mean"),
     ],
 )
