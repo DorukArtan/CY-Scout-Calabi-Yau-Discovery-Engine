@@ -171,7 +171,7 @@ def test_adds_distinct_user_query_above_complete_catalog(
     assert halo.hoverinfo == "skip"
     assert query.uid == "user-matrix-query"
     assert query.name == "User matrix"
-    assert query.marker.symbol == "x"
+    assert query.marker.symbol == "diamond-open"
     assert query.marker.color == "#F06A73"
     assert list(query.x) == [0.5]
     assert list(query.y) == [1.0]

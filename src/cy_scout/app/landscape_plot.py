@@ -192,7 +192,7 @@ def build_landscape_figure(
                 marker={
                     "size": 13,
                     "color": "#F06A73",
-                    "symbol": "x",
+                    "symbol": "diamond-open",
                     "opacity": 1,
                     "line": {"color": "#E7EEF5", "width": 2},
                 },
