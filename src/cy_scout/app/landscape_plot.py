@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
 from cy_scout.landscape.catalog import HodgePairMatch
+from cy_scout.schemas import LandscapePosition
 
 COLOR_FIELDS = {
     "h11": ("h11", "h11", "Viridis"),
@@ -26,12 +28,21 @@ PLOT_BACKGROUND = "#06111E"
 SURFACE_BACKGROUND = "#0D1925"
 
 
+@dataclass(frozen=True)
+class LandscapeQueryPoint:
+    position: LandscapePosition
+    h11: int
+    h21: int
+    euler: int
+
+
 def build_landscape_figure(
     frame: pd.DataFrame,
     *,
     color_by: str = "h21",
     highlighted_pairs: Sequence[HodgePairMatch] = (),
     selected_cicy_id: str | None = None,
+    query_point: LandscapeQueryPoint | None = None,
 ) -> go.Figure:
     """Build one persistent Plotly scene for known CICY catalog records."""
     if color_by not in COLOR_FIELDS:
@@ -149,6 +160,76 @@ def build_landscape_figure(
                 )
             )
 
+    if query_point is not None:
+        coordinate = query_point.position
+        figure.add_trace(
+            go.Scatter3d(
+                x=[coordinate.x],
+                y=[coordinate.y],
+                z=[coordinate.z],
+                mode="markers",
+                name="User matrix halo",
+                uid="user-matrix-halo",
+                showlegend=False,
+                marker={
+                    "size": 26,
+                    "color": "#F06A73",
+                    "symbol": "circle",
+                    "opacity": 0.20,
+                    "line": {"color": "#F06A73", "width": 1},
+                },
+                hoverinfo="skip",
+            )
+        )
+        figure.add_trace(
+            go.Scatter3d(
+                x=[coordinate.x],
+                y=[coordinate.y],
+                z=[coordinate.z],
+                mode="markers",
+                name="User matrix",
+                uid="user-matrix-query",
+                marker={
+                    "size": 13,
+                    "color": "#F06A73",
+                    "symbol": "x",
+                    "opacity": 1,
+                    "line": {"color": "#E7EEF5", "width": 2},
+                },
+                hovertemplate=(
+                    "<b>User matrix</b><br>"
+                    f"h11: {query_point.h11}<br>"
+                    f"h21: {query_point.h21}<br>"
+                    f"Euler: {query_point.euler}"
+                    "<extra></extra>"
+                ),
+            )
+        )
+
+    camera = None
+    scene_revision = SCENE_REVISION
+    transition_duration = 240
+    if query_point is not None:
+        camera = _query_camera(frame, query_point.position)
+        scene_revision = (
+            f"{SCENE_REVISION}-query-"
+            f"{query_point.position.x:.6g}-"
+            f"{query_point.position.y:.6g}-"
+            f"{query_point.position.z:.6g}"
+        )
+        transition_duration = 600
+
+    scene = {
+        "dragmode": "orbit",
+        "aspectmode": "data",
+        "xaxis": _axis_layout("PCA 1"),
+        "yaxis": _axis_layout("PCA 2"),
+        "zaxis": _axis_layout("PCA 3"),
+        "bgcolor": PLOT_BACKGROUND,
+    }
+    if camera is not None:
+        scene["camera"] = camera
+
     figure.update_layout(
         template="plotly_dark",
         paper_bgcolor=PAGE_BACKGROUND,
@@ -161,7 +242,7 @@ def build_landscape_figure(
             "y": 0.98,
             "yanchor": "top",
         },
-        uirevision=SCENE_REVISION,
+        uirevision=scene_revision,
         selectionrevision=SELECTION_REVISION,
         hovermode="closest",
         hoverlabel={
@@ -170,7 +251,7 @@ def build_landscape_figure(
             "font": {"family": UI_FONT, "color": "#E7EEF5", "size": 12},
             "namelength": -1,
         },
-        transition={"duration": 240, "easing": "cubic-in-out"},
+        transition={"duration": transition_duration, "easing": "cubic-in-out"},
         margin={"l": 0, "r": 0, "t": 64, "b": 50},
         legend={
             "orientation": "v",
@@ -183,14 +264,7 @@ def build_landscape_figure(
             "borderwidth": 1,
             "font": {"color": "#91A3B5", "size": 10},
         },
-        scene={
-            "dragmode": "orbit",
-            "aspectmode": "data",
-            "xaxis": _axis_layout("PCA 1"),
-            "yaxis": _axis_layout("PCA 2"),
-            "zaxis": _axis_layout("PCA 3"),
-            "bgcolor": PLOT_BACKGROUND,
-        },
+        scene=scene,
         annotations=[
             {
                 "text": (
@@ -208,6 +282,28 @@ def build_landscape_figure(
         ],
     )
     return figure
+
+
+def _query_camera(
+    frame: pd.DataFrame,
+    position: LandscapePosition,
+) -> dict[str, dict[str, float]]:
+    coordinates = frame[["x", "y", "z"]].to_numpy(dtype=float)
+    minimum = coordinates.min(axis=0)
+    maximum = coordinates.max(axis=0)
+    midpoint = (minimum + maximum) / 2.0
+    span = maximum - minimum
+    safe_span = np.where(span > 0.0, span, 1.0)
+    query = np.asarray([position.x, position.y, position.z], dtype=float)
+    normalized = np.clip((query - midpoint) / safe_span, -0.35, 0.35)
+    return {
+        "center": {
+            "x": float(normalized[0]),
+            "y": float(normalized[1]),
+            "z": float(normalized[2]),
+        },
+        "eye": {"x": 1.18, "y": 1.18, "z": 0.92},
+    }
 
 
 def _axis_layout(title: str) -> dict[str, object]:

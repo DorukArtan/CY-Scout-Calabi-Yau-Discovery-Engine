@@ -3,9 +3,11 @@ from __future__ import annotations
 import importlib
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
+from cy_scout import schemas
 from cy_scout.landscape import (
     build_catalog_frame,
     load_v4_landscape_bundle,
@@ -17,6 +19,18 @@ from tests.v4_landscape_factory import write_v4_landscape_bundle
 def _build_landscape_figure():
     module = importlib.import_module("cy_scout.app.landscape_plot")
     return module.build_landscape_figure
+
+
+def _query_point(position=(0.5, 1.0, 1.5)):
+    module = importlib.import_module("cy_scout.app.landscape_plot")
+    assert hasattr(module, "LandscapeQueryPoint")
+    assert hasattr(schemas, "LandscapePosition")
+    return module.LandscapeQueryPoint(
+        position=schemas.LandscapePosition(*position),
+        h11=10,
+        h21=20,
+        euler=-20,
+    )
 
 
 @pytest.fixture
@@ -144,3 +158,43 @@ def test_legend_stays_below_title_without_horizontal_trace_collisions(
     assert figure.layout.legend.yanchor == "top"
     assert figure.layout.legend.y <= 0.92
     assert figure.layout.legend.bgcolor == "rgba(13, 25, 37, 0.88)"
+
+
+def test_adds_distinct_user_query_above_complete_catalog(
+    catalog_frame: pd.DataFrame,
+):
+    figure = _build_landscape_figure()(catalog_frame, query_point=_query_point())
+
+    assert len(figure.data[0].x) == len(catalog_frame)
+    halo, query = figure.data[-2:]
+    assert halo.uid == "user-matrix-halo"
+    assert halo.hoverinfo == "skip"
+    assert query.uid == "user-matrix-query"
+    assert query.name == "User matrix"
+    assert query.marker.symbol == "x"
+    assert query.marker.color == "#F06A73"
+    assert list(query.x) == [0.5]
+    assert list(query.y) == [1.0]
+    assert list(query.z) == [1.5]
+    assert "User matrix" in query.hovertemplate
+    assert "h11: 10" in query.hovertemplate
+    assert "h21: 20" in query.hovertemplate
+    assert "Euler: -20" in query.hovertemplate
+    assert "CICY ID" not in query.hovertemplate
+
+
+def test_query_camera_is_bounded_finite_and_uses_smooth_transition(
+    catalog_frame: pd.DataFrame,
+):
+    query_point = _query_point((1e9, -1e9, 1e9))
+
+    figure = _build_landscape_figure()(catalog_frame, query_point=query_point)
+
+    center = figure.layout.scene.camera.center
+    values = np.asarray([center.x, center.y, center.z], dtype=float)
+    assert np.isfinite(values).all()
+    assert (np.abs(values) <= 0.35).all()
+    assert figure.layout.scene.camera.eye.x == pytest.approx(1.18)
+    assert figure.layout.transition.duration == 600
+    assert figure.layout.transition.easing == "cubic-in-out"
+    assert "query" in figure.layout.uirevision
