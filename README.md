@@ -126,6 +126,21 @@ CY_SCOUT_INDEX_PATH=artifacts/indexes/nearest.joblib
 
 Foundry Local is optional. If it is not configured or unavailable, CY-Scout uses deterministic fallback explanations.
 
+### Planned: Matrix-Type Explanations
+
+- Classify known configuration-matrix patterns deterministically after canonicalizing
+  equivalent row and column permutations.
+- Use exact names such as Quintic, Bicubic, Tetraquadric, Split Quintic, or Schoen
+  only when a verified pattern matches.
+- Fall back to a structural description containing the ambient product, codimension,
+  and polynomial multi-degrees when no named pattern is known.
+- Send this bounded, verified classification to Foundry Local so it can write the
+  Turkish explanation; do not ask the language model to invent the classification
+  or alter validation and prediction values.
+- Preserve the same facts in the deterministic explanation when Foundry Local is
+  unavailable, and cover known, unknown, permutation-equivalent, and fallback cases
+  with tests.
+
 ## Data Notice
 
 Real scientific data is not stored in this repository. The only bundled CSV is the
