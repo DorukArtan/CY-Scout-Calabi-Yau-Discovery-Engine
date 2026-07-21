@@ -3,12 +3,22 @@ from pathlib import Path
 
 import pytest
 
+from cy_scout.app import ui
 from cy_scout.app.ui import (
     confidence_bar_html,
     metric_row_html,
     result_header_html,
     status_pill_html,
 )
+
+
+def render_top_k_card(
+    target: str,
+    selected_value: int,
+    candidates: list[tuple[int, float]],
+) -> str:
+    assert hasattr(ui, "top_k_card_html"), "top_k_card_html is not implemented"
+    return ui.top_k_card_html(target, selected_value, candidates)
 
 
 def test_metric_row_escapes_dynamic_text():
@@ -35,6 +45,49 @@ def test_confidence_bar_rejects_out_of_range_values(value: float):
         confidence_bar_html("confidence", value)
 
 
+def test_top_k_card_renders_dynamic_count_order_and_accessible_probabilities():
+    markup = render_top_k_card(
+        "h11",
+        10,
+        [(9, 0.20), (10, 0.52), (11, 0.28)],
+    )
+
+    assert "Top 3 candidates" in markup
+    assert markup.count('role="listitem"') == 3
+    assert markup.index("h11 = 9") < markup.index("h11 = 10") < markup.index("h11 = 11")
+    assert "52.0%" in markup
+    assert 'aria-valuenow="52.0"' in markup
+    assert "width: 52.0%" in markup
+    assert (
+        '<span class="cy-top-k__value">h11 = 10</span>'
+        '<span class="cy-top-k__selected">Selected</span>'
+    ) in markup
+    assert markup.count("cy-top-k__selected") == 1
+
+
+def test_top_k_card_uses_actual_count_and_escapes_target():
+    markup = render_top_k_card("<h21>", 83, [(83, 0.99)])
+
+    assert "<h21>" not in markup
+    assert "&lt;h21&gt;" in markup
+    assert "Top 1 candidate" in markup
+    assert markup.count('role="listitem"') == 1
+
+
+def test_top_k_card_renders_empty_state_without_progressbar():
+    markup = render_top_k_card("h21", 83, [])
+
+    assert "Top 0 candidates" in markup
+    assert "No candidates available." in markup
+    assert 'role="progressbar"' not in markup
+
+
+@pytest.mark.parametrize("probability", [-0.01, 1.01])
+def test_top_k_card_rejects_out_of_range_probabilities(probability: float):
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        render_top_k_card("h11", 1, [(1, probability)])
+
+
 def test_status_and_header_helpers_escape_labels():
     assert "&lt;unsafe&gt;" in status_pill_html("<unsafe>", tone="positive")
     assert "&lt;unsafe&gt;" in result_header_html("<unsafe>", "01")
@@ -48,6 +101,9 @@ def test_local_stylesheet_contains_tokens_motion_and_reduced_motion():
     assert "@keyframes cy-surface-enter" in css
     assert "prefers-reduced-motion: reduce" in css
     assert "data-testid" in css
+    assert ".cy-top-k__row--selected" in css
+    assert "@keyframes cy-top-k-row-reveal" in css
+    assert ".st-key-cy-top-k-results" in css
 
 
 def test_local_stylesheet_restores_contrast_and_branded_form_controls():

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from html import escape
 from pathlib import Path
 from typing import Literal
@@ -74,6 +75,65 @@ def confidence_bar_html(label: str, confidence: float) -> str:
         f'<span class="cy-confidence__fill" style="width: {percentage_text}%"></span>'
         "</div>"
         "</div>"
+    )
+
+
+def top_k_card_html(
+    target: str,
+    selected_value: int,
+    candidates: Sequence[tuple[int, float]],
+) -> str:
+    """Build an accessible Top-K probability card from supplied candidates."""
+    escaped_target = _escaped(target)
+    rows: list[str] = []
+    for rank, (candidate_value, probability) in enumerate(candidates, start=1):
+        numeric_probability = float(probability)
+        if not 0.0 <= numeric_probability <= 1.0:
+            raise ValueError("probability must be between 0 and 1")
+
+        percentage_text = f"{numeric_probability * 100.0:.1f}"
+        row_class = "cy-top-k__row"
+        selected_markup = ""
+        if candidate_value == selected_value:
+            row_class += " cy-top-k__row--selected"
+            selected_markup = '<span class="cy-top-k__selected">Selected</span>'
+
+        rows.append(
+            f'<div class="{row_class}" role="listitem" '
+            f'style="--cy-top-k-order: {rank - 1}">'
+            '<div class="cy-top-k__row-header">'
+            '<div class="cy-top-k__candidate">'
+            f'<span class="cy-top-k__rank">#{rank}</span>'
+            f'<span class="cy-top-k__value">{escaped_target} = {_escaped(candidate_value)}</span>'
+            f"{selected_markup}"
+            "</div>"
+            f'<span class="cy-top-k__probability">{percentage_text}%</span>'
+            "</div>"
+            '<div class="cy-top-k__track" role="progressbar" '
+            'aria-valuemin="0" aria-valuemax="100" '
+            f'aria-valuenow="{percentage_text}" '
+            f'aria-label="{escaped_target} {_escaped(candidate_value)} probability">'
+            f'<span class="cy-top-k__fill" style="width: {percentage_text}%"></span>'
+            "</div>"
+            "</div>"
+        )
+
+    count = len(candidates)
+    candidate_label = "candidate" if count == 1 else "candidates"
+    if rows:
+        body_markup = f'<div class="cy-top-k__list" role="list">{"".join(rows)}</div>'
+    else:
+        body_markup = '<p class="cy-top-k__empty">No candidates available.</p>'
+
+    title = f"Top {count} {candidate_label}"
+    return (
+        f'<section class="cy-top-k" aria-label="{escaped_target} {_escaped(title)}">'
+        '<div class="cy-top-k__header">'
+        f'<span class="cy-top-k__target">{escaped_target}</span>'
+        f'<span class="cy-top-k__count">{_escaped(title)}</span>'
+        "</div>"
+        f"{body_markup}"
+        "</section>"
     )
 
 
