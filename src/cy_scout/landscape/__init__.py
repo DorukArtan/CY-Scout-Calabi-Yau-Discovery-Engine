@@ -6,6 +6,10 @@ from cy_scout.landscape.catalog import (
     find_catalog_record,
     search_hodge_pairs,
 )
+from cy_scout.landscape.projection import (
+    LandscapeProjectionError,
+    project_scaled_embedding,
+)
 from cy_scout.landscape.v4_bundle import (
     V4LandscapeBundle,
     V4LandscapeCompatibilityError,
@@ -16,10 +20,12 @@ __all__ = [
     "CATALOG_COLUMNS",
     "HodgePairMatch",
     "HodgeSearchResult",
+    "LandscapeProjectionError",
     "V4LandscapeBundle",
     "V4LandscapeCompatibilityError",
     "build_catalog_frame",
     "find_catalog_record",
     "load_v4_landscape_bundle",
+    "project_scaled_embedding",
     "search_hodge_pairs",
 ]
