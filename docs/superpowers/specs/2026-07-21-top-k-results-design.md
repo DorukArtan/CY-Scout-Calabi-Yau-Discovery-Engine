@@ -1,7 +1,7 @@
 # Top-K Results UI Design
 
 **Date:** 2026-07-21
-**Status:** Design approved; written spec pending user review
+**Status:** Approved
 
 ## Goal
 
