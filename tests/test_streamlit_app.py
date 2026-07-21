@@ -18,3 +18,10 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert 'if st.button("Analyze"' in source
     assert "st.dataframe" in source
     assert "st.warning" in source
+    assert "top_k_card_html" in source
+    assert 'key="cy-top-k-results"' in source
+    assert "result.h11.top_k" in source
+    assert "result.h21.top_k" in source
+    assert "candidate.value" in source
+    assert "candidate.probability" in source
+    assert 'st.slider("Top K", min_value=1, max_value=10, value=3)' in source

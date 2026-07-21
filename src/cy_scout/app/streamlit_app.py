@@ -8,6 +8,7 @@ from cy_scout.app.ui import (
     metric_row_html,
     result_header_html,
     status_pill_html,
+    top_k_card_html,
 )
 from cy_scout.domain.matrix_io import parse_matrix_text
 from cy_scout.models.predict import predict
@@ -101,6 +102,31 @@ if result is not None:
                             result.h21.confidence,
                         )
                     )
+
+                with st.container(key="cy-top-k-results"):
+                    h11_top_k_column, h21_top_k_column = st.columns(2)
+                    with h11_top_k_column:
+                        st.html(
+                            top_k_card_html(
+                                "h11",
+                                result.h11.prediction,
+                                [
+                                    (candidate.value, candidate.probability)
+                                    for candidate in result.h11.top_k
+                                ],
+                            )
+                        )
+                    with h21_top_k_column:
+                        st.html(
+                            top_k_card_html(
+                                "h21",
+                                result.h21.prediction,
+                                [
+                                    (candidate.value, candidate.probability)
+                                    for candidate in result.h21.top_k
+                                ],
+                            )
+                        )
 
         if result.nearest_examples:
             with st.container(key="cy-result-neighbors"):
