@@ -25,3 +25,17 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert "candidate.value" in source
     assert "candidate.probability" in source
     assert 'st.slider("Top K", min_value=1, max_value=10, value=3)' in source
+    assert "include_landscape_position=True" in source
+    assert "result.landscape_position" in source
+    assert "result.landscape_warning" in source
+    assert "LandscapeQueryPoint" in source
+    assert "build_landscape_figure" in source
+    assert "build_catalog_frame" in source
+    assert "load_v4_landscape_bundle" in source
+    assert (
+        '@st.cache_resource(show_spinner="3B CICY kataloğu hazırlanıyor…")' in source
+    )
+    assert 'key="cy-query-landscape"' in source
+    assert 'key="cy-query-landscape-plot"' in source
+    assert 'result_header_html("3D Landscape Position", "03")' in source
+    assert 'color_by="h11"' in source

@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+import pandas as pd
 import streamlit as st
 
+from cy_scout.app.landscape_plot import LandscapeQueryPoint, build_landscape_figure
 from cy_scout.app.ui import (
     confidence_bar_html,
     inject_global_styles,
@@ -10,9 +14,18 @@ from cy_scout.app.ui import (
     status_pill_html,
     top_k_card_html,
 )
+from cy_scout.config import DEFAULT_MODEL_PATH
 from cy_scout.domain.matrix_io import parse_matrix_text
+from cy_scout.landscape import build_catalog_frame, load_v4_landscape_bundle
 from cy_scout.models.predict import predict
 from cy_scout.schemas import PredictionResult
+
+
+@st.cache_resource(show_spinner="3B CICY kataloğu hazırlanıyor…")
+def _load_prediction_catalog(path: str, mtime_ns: int, size: int) -> pd.DataFrame:
+    del mtime_ns, size
+    return build_catalog_frame(load_v4_landscape_bundle(path))
+
 
 st.set_page_config(page_title="CY-Scout", layout="wide")
 inject_global_styles()
@@ -45,6 +58,7 @@ with st.container(key="cy-input-workspace"):
                     matrix,
                     include_explanation=include_explanation,
                     top_k=top_k,
+                    include_landscape_position=True,
                 )
             except ValueError as exc:
                 status.update(label="Analysis could not be completed.", state="error")
@@ -128,9 +142,49 @@ if result is not None:
                             )
                         )
 
+            if result.landscape_position is not None:
+                with st.container(key="cy-query-landscape"):
+                    st.html(result_header_html("3D Landscape Position", "03"))
+                    st.caption(
+                        "Model embeddinginin 3B PCA projeksiyonu; fiziksel uzay, "
+                        "modül uzayı veya matematiksel kanıt değildir."
+                    )
+                    try:
+                        landscape_path = Path(DEFAULT_MODEL_PATH).expanduser()
+                        landscape_stat = landscape_path.stat()
+                        catalog_frame = _load_prediction_catalog(
+                            str(landscape_path.resolve()),
+                            landscape_stat.st_mtime_ns,
+                            landscape_stat.st_size,
+                        )
+                        query_point = LandscapeQueryPoint(
+                            position=result.landscape_position,
+                            h11=result.h11.prediction,
+                            h21=result.h21.prediction,
+                            euler=result.euler,
+                        )
+                        figure = build_landscape_figure(
+                            catalog_frame,
+                            color_by="h11",
+                            query_point=query_point,
+                        )
+                        st.plotly_chart(
+                            figure,
+                            key="cy-query-landscape-plot",
+                            width="stretch",
+                            height=720,
+                            config={"displaylogo": False, "scrollZoom": True},
+                        )
+                    except Exception as exc:
+                        st.warning(f"3B landscape could not be rendered: {exc}")
+            elif result.landscape_warning:
+                with st.container(key="cy-query-landscape"):
+                    st.html(result_header_html("3D Landscape Position", "03"))
+                    st.warning(result.landscape_warning)
+
         if result.nearest_examples:
             with st.container(key="cy-result-neighbors"):
-                st.html(result_header_html("Nearest examples", "03"))
+                st.html(result_header_html("Nearest examples", "04"))
                 st.dataframe(
                     [example.model_dump() for example in result.nearest_examples],
                     hide_index=True,
@@ -139,7 +193,7 @@ if result is not None:
 
         if result.explanation:
             with st.container(key="cy-result-explanation"):
-                st.html(result_header_html("Explanation", "04"))
+                st.html(result_header_html("Explanation", "05"))
                 st.write(result.explanation)
 
         if result.warnings:

@@ -330,6 +330,10 @@ textarea:focus-visible,
   min-height: 650px;
 }
 
+.st-key-cy-query-landscape [data-testid="stPlotlyChart"] {
+  min-height: 720px;
+}
+
 .st-key-cy-section,
 .st-key-cy-result-validation,
 .st-key-cy-result-predictions,
@@ -730,6 +734,10 @@ textarea:focus-visible,
 
   .st-key-cy-landscape-plot-region [data-testid="stPlotlyChart"] {
     min-height: 440px;
+  }
+
+  .st-key-cy-query-landscape [data-testid="stPlotlyChart"] {
+    min-height: 520px;
   }
 }
 

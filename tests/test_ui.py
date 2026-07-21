@@ -104,6 +104,7 @@ def test_local_stylesheet_contains_tokens_motion_and_reduced_motion():
     assert ".cy-top-k__row--selected" in css
     assert "@keyframes cy-top-k-row-reveal" in css
     assert ".st-key-cy-top-k-results" in css
+    assert ".st-key-cy-query-landscape" in css
 
 
 def test_local_stylesheet_restores_contrast_and_branded_form_controls():
