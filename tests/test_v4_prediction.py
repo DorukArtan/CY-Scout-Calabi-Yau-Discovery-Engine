@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
-from cy_scout import config
+from cy_scout import config, schemas
+from cy_scout.landscape import V4LandscapeCompatibilityError
 from cy_scout.models.baseline import BaselineHodgeModel
 from cy_scout.models.inference import (
     InferenceCompatibilityError,
@@ -155,3 +158,124 @@ def test_predict_runs_a_synthetic_v4_bundle(tmp_path: Path):
     assert result.h11 is not None
     assert result.h21 is not None
     assert result.euler == 2 * (result.h11.prediction - result.h21.prediction)
+
+
+def test_default_prediction_does_not_load_landscape_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    path = tmp_path / "v4.zip"
+    path.write_bytes(b"synthetic")
+    output = _fake_output()
+    monkeypatch.setattr(
+        "cy_scout.models.v4_inference.load_v4_inference_engine",
+        lambda received: SimpleNamespace(infer=lambda matrix, top_k: output),
+    )
+    monkeypatch.setattr(
+        "cy_scout.models.predict.load_v4_landscape_bundle",
+        lambda *_: pytest.fail("default predict must not load landscape data"),
+        raising=False,
+    )
+
+    result = predict(
+        [[5]], model_path=path, index_path=None, include_explanation=False
+    )
+
+    assert result.landscape_position is None
+    assert result.landscape_warning is None
+
+
+def test_requested_landscape_position_reuses_one_scaled_inference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    assert hasattr(schemas, "LandscapePosition")
+    path = tmp_path / "v4.zip"
+    path.write_bytes(b"synthetic")
+    output = replace(
+        _fake_output(),
+        embedding=np.full(192, -99.0, dtype=np.float32),
+        scaled_embedding=np.arange(192, dtype=np.float32) / 10.0,
+    )
+    calls = {"infer": 0}
+
+    def infer(matrix, top_k):
+        calls["infer"] += 1
+        return output
+
+    pca_components = np.zeros((3, 192), dtype=np.float32)
+    pca_components[:, :3] = np.eye(3, dtype=np.float32)
+    monkeypatch.setattr(
+        "cy_scout.models.v4_inference.load_v4_inference_engine",
+        lambda received: SimpleNamespace(infer=infer),
+    )
+    monkeypatch.setattr(
+        "cy_scout.models.predict.load_v4_landscape_bundle",
+        lambda received: SimpleNamespace(
+            pca_components=pca_components,
+            pca_mean=np.zeros(192, dtype=np.float32),
+        ),
+        raising=False,
+    )
+
+    result = predict(
+        [[5]],
+        model_path=path,
+        index_path=None,
+        include_explanation=False,
+        include_landscape_position=True,
+    )
+
+    assert calls["infer"] == 1
+    assert result.landscape_position is not None
+    assert result.landscape_position.x == pytest.approx(
+        float(output.scaled_embedding[0])
+    )
+    assert result.landscape_position.y == pytest.approx(
+        float(output.scaled_embedding[1])
+    )
+    assert result.landscape_position.z == pytest.approx(
+        float(output.scaled_embedding[2])
+    )
+    assert "landscape_position" not in result.model_dump()
+    assert "landscape_warning" not in result.model_dump()
+
+
+def test_landscape_failure_preserves_successful_prediction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    path = tmp_path / "v4.zip"
+    path.write_bytes(b"synthetic")
+    output = _fake_output()
+    monkeypatch.setattr(
+        "cy_scout.models.v4_inference.load_v4_inference_engine",
+        lambda received: SimpleNamespace(infer=lambda matrix, top_k: output),
+    )
+    monkeypatch.setattr(
+        "cy_scout.models.predict.load_v4_landscape_bundle",
+        lambda received: (_ for _ in ()).throw(
+            V4LandscapeCompatibilityError("broken landscape")
+        ),
+        raising=False,
+    )
+
+    result = predict(
+        [[5]],
+        model_path=path,
+        index_path=None,
+        include_explanation=False,
+        include_landscape_position=True,
+    )
+
+    assert result.h11 is not None and result.h11.prediction == output.h11.prediction
+    assert result.h21 is not None and result.h21.prediction == output.h21.prediction
+    assert result.h11.confidence == output.h11.confidence
+    assert result.h21.confidence == output.h21.confidence
+    assert [
+        (candidate.value, candidate.probability) for candidate in result.h11.top_k
+    ] == list(output.h11.top_k)
+    assert [
+        (candidate.value, candidate.probability) for candidate in result.h21.top_k
+    ] == list(output.h21.top_k)
+    assert result.euler == output.euler
+    assert result.landscape_position is None
+    assert result.landscape_warning is not None
+    assert "broken landscape" in result.landscape_warning

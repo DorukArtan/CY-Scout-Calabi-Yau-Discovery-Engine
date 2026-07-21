@@ -5,15 +5,27 @@ from pathlib import Path
 from cy_scout.config import DEFAULT_INDEX_PATH, DEFAULT_MODEL_PATH
 from cy_scout.domain.cicy import validate_cicy_matrix
 from cy_scout.foundry.explainer import explain_with_foundry_or_fallback
+from cy_scout.landscape import (
+    LandscapeProjectionError,
+    V4LandscapeCompatibilityError,
+    load_v4_landscape_bundle,
+    project_scaled_embedding,
+)
 from cy_scout.models.baseline import BaselineHodgeModel
 from cy_scout.models.inference import (
     InferenceCompatibilityError,
     InferenceDependencyError,
     InferenceInputError,
     InferenceNumericalError,
+    InferenceOutput,
     TargetInference,
 )
-from cy_scout.schemas import HodgeDistributionItem, HodgePrediction, PredictionResult
+from cy_scout.schemas import (
+    HodgeDistributionItem,
+    HodgePrediction,
+    LandscapePosition,
+    PredictionResult,
+)
 from cy_scout.similarity.nearest import NearestCICYIndex
 from cy_scout.uncertainty.scoring import probability_entropy
 
@@ -32,6 +44,7 @@ def predict(
     index_path: str | Path | None = DEFAULT_INDEX_PATH,
     include_explanation: bool = True,
     top_k: int = 3,
+    include_landscape_position: bool = False,
 ) -> PredictionResult:
     """Validate a matrix and predict Hodge numbers only when artifacts exist."""
     validation = validate_cicy_matrix(matrix)
@@ -68,6 +81,7 @@ def predict(
             result.explanation = explain_with_foundry_or_fallback(result)
         return result
 
+    inference: InferenceOutput | None = None
     if resolved_model_path.suffix.lower() == ".zip":
         try:
             from cy_scout.models.v4_inference import load_v4_inference_engine
@@ -133,6 +147,18 @@ def predict(
     )
     if include_explanation:
         result.explanation = explain_with_foundry_or_fallback(result)
+    if include_landscape_position:
+        if inference is None:
+            result._set_landscape_context(
+                None,
+                "3B landscape placement requires the V4 ensemble artifact.",
+            )
+        else:
+            position, warning = _project_landscape_position(
+                resolved_model_path,
+                inference,
+            )
+            result._set_landscape_context(position, warning)
     return result
 
 
@@ -145,6 +171,26 @@ def _hodge_prediction(target: TargetInference) -> HodgePrediction:
             for value, probability in target.top_k
         ],
     )
+
+
+def _project_landscape_position(
+    model_path: Path,
+    inference: InferenceOutput,
+) -> tuple[LandscapePosition | None, str | None]:
+    try:
+        bundle = load_v4_landscape_bundle(model_path)
+        coordinate = project_scaled_embedding(
+            inference.scaled_embedding,
+            bundle.pca_components,
+            bundle.pca_mean,
+        )
+        return LandscapePosition(*coordinate), None
+    except (
+        FileNotFoundError,
+        V4LandscapeCompatibilityError,
+        LandscapeProjectionError,
+    ) as exc:
+        return None, f"3B landscape position is unavailable: {exc}"
 
 
 def _inference_error_result(
