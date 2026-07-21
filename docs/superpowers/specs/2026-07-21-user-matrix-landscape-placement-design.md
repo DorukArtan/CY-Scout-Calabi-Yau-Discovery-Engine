@@ -1,7 +1,7 @@
 # User Matrix Landscape Placement Design
 
 **Date:** 2026-07-21
-**Status:** Design approved; written spec pending user review
+**Status:** Approved
 
 ## Goal
 
@@ -101,7 +101,7 @@ The prediction page will keep its existing validation, metrics, confidence bars,
 
 The reference frame will be loaded through a Streamlit resource cache keyed by the resolved ZIP path, modification time, and file size. This prevents repeated parsing of the 7,868 reference records across analyses while still invalidating the cache if the artifact changes.
 
-The prediction-page map will initially color the reference catalog by `h11`, matching the existing figure builder default. No additional landscape controls are introduced in this delivery. Users can orbit, pan, and zoom with Plotly's native controls.
+The prediction-page map will explicitly color the reference catalog by `h11`; the dedicated landscape explorer keeps its existing default and controls. No additional landscape controls are introduced in this delivery. Users can orbit, pan, and zoom with Plotly's native controls.
 
 If `landscape_warning` is present, the section will show a concise map-specific warning instead of a plot. The successful model results above it remain visible.
 
