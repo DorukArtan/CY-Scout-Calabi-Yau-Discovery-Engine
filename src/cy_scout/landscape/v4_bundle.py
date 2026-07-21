@@ -22,6 +22,8 @@ REQUIRED_ARRAYS = frozenset(
         "reference_embeddings",
         "reference_coordinates_3d",
         "reference_group_ids",
+        "pca_components",
+        "pca_mean",
         "pca_explained_variance_ratio",
     }
 )
@@ -39,6 +41,8 @@ class V4LandscapeBundle:
     reference_embeddings: np.ndarray
     reference_coordinates_3d: np.ndarray
     reference_group_ids: np.ndarray
+    pca_components: np.ndarray
+    pca_mean: np.ndarray
     pca_explained_variance_ratio: np.ndarray
     reference_records: tuple[Mapping[str, Any], ...]
 
@@ -84,6 +88,8 @@ def load_v4_landscape_bundle(path: str | Path) -> V4LandscapeBundle:
         reference_embeddings=arrays["reference_embeddings"],
         reference_coordinates_3d=arrays["reference_coordinates_3d"],
         reference_group_ids=arrays["reference_group_ids"],
+        pca_components=arrays["pca_components"],
+        pca_mean=arrays["pca_mean"],
         pca_explained_variance_ratio=arrays["pca_explained_variance_ratio"],
         reference_records=frozen_records,
     )
@@ -160,6 +166,8 @@ def _load_landscape_arrays(payload: bytes) -> dict[str, np.ndarray]:
     embeddings = arrays["reference_embeddings"]
     coordinates = arrays["reference_coordinates_3d"]
     group_ids = arrays["reference_group_ids"]
+    pca_components = arrays["pca_components"]
+    pca_mean = arrays["pca_mean"]
     variance = arrays["pca_explained_variance_ratio"]
 
     if embeddings.ndim != 2 or embeddings.shape[1] != 192:
@@ -178,6 +186,15 @@ def _load_landscape_arrays(payload: bytes) -> dict[str, np.ndarray]:
         raise V4LandscapeCompatibilityError(
             "reference_group_ids must have shape (N,); "
             f"got {group_ids.shape}"
+        )
+    if pca_components.shape != (3, 192):
+        raise V4LandscapeCompatibilityError(
+            "pca_components must have shape (3, 192); "
+            f"got {pca_components.shape}"
+        )
+    if pca_mean.shape != (192,):
+        raise V4LandscapeCompatibilityError(
+            f"pca_mean must have shape (192,); got {pca_mean.shape}"
         )
     if variance.shape != (3,):
         raise V4LandscapeCompatibilityError(

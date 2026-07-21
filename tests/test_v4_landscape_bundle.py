@@ -23,6 +23,12 @@ def test_loads_valid_v4_landscape_bundle(tmp_path: Path):
     assert bundle.reference_embeddings.shape == (6, 192)
     assert bundle.reference_coordinates_3d.shape == (6, 3)
     assert bundle.reference_group_ids.tolist() == [10, 11, 12, 13, 14, 15]
+    assert bundle.pca_components.shape == (3, 192)
+    assert bundle.pca_mean.shape == (192,)
+    np.testing.assert_allclose(bundle.pca_components[:, :3], np.eye(3))
+    np.testing.assert_allclose(bundle.pca_mean, np.zeros(192))
+    assert bundle.pca_components.flags.writeable is False
+    assert bundle.pca_mean.flags.writeable is False
     np.testing.assert_allclose(bundle.pca_explained_variance_ratio, [0.30, 0.15, 0.05])
     assert bundle.reference_records[0]["cicy_id"] == "1"
 
@@ -40,6 +46,12 @@ def test_loads_valid_v4_landscape_bundle(tmp_path: Path):
         ("duplicate_id", "unique"),
         ("group_mismatch", "group_id"),
         ("object_array", "pickle"),
+        ("missing_pca_components", "missing required array"),
+        ("missing_pca_mean", "missing required array"),
+        ("wrong_pca_components_shape", "pca_components"),
+        ("wrong_pca_mean_shape", "pca_mean"),
+        ("non_finite_pca", "finite"),
+        ("object_pca", "pickle"),
         ("invalid_zip", "valid ZIP"),
     ],
 )

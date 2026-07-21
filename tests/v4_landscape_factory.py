@@ -73,6 +73,9 @@ def write_v4_landscape_bundle(path: Path, *, mutation: str | None = None) -> Pat
     coordinates = embeddings[:, :3].copy()
     group_ids = np.asarray([record["group_id"] for record in records], dtype=np.int64)
     variance = np.asarray([0.30, 0.15, 0.05], dtype=np.float64)
+    pca_components = np.zeros((3, 192), dtype=np.float32)
+    pca_components[:, :3] = np.eye(3, dtype=np.float32)
+    pca_mean = np.zeros(192, dtype=np.float32)
 
     if mutation == "non_finite":
         coordinates[0, 0] = np.nan
@@ -86,15 +89,30 @@ def write_v4_landscape_bundle(path: Path, *, mutation: str | None = None) -> Pat
         records[0]["group_id"] = 999
     elif mutation == "object_array":
         embeddings = embeddings.astype(object)
+    elif mutation == "wrong_pca_components_shape":
+        pca_components = pca_components[:, :-1]
+    elif mutation == "wrong_pca_mean_shape":
+        pca_mean = pca_mean[:-1]
+    elif mutation == "non_finite_pca":
+        pca_components[0, 0] = np.nan
+    elif mutation == "object_pca":
+        pca_components = pca_components.astype(object)
+
+    landscape_arrays = {
+        "reference_embeddings": embeddings,
+        "reference_coordinates_3d": coordinates,
+        "reference_group_ids": group_ids,
+        "pca_components": pca_components,
+        "pca_mean": pca_mean,
+        "pca_explained_variance_ratio": variance,
+    }
+    if mutation == "missing_pca_components":
+        landscape_arrays.pop("pca_components")
+    elif mutation == "missing_pca_mean":
+        landscape_arrays.pop("pca_mean")
 
     landscape_buffer = io.BytesIO()
-    np.savez_compressed(
-        landscape_buffer,
-        reference_embeddings=embeddings,
-        reference_coordinates_3d=coordinates,
-        reference_group_ids=group_ids,
-        pca_explained_variance_ratio=variance,
-    )
+    np.savez_compressed(landscape_buffer, **landscape_arrays)
     landscape_bytes = landscape_buffer.getvalue()
     records_bytes = "".join(
         f"{json.dumps(record, sort_keys=True)}\n" for record in records
