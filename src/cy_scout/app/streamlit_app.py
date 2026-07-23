@@ -215,6 +215,8 @@ if result is not None:
                             color_by="h11",
                             query_point=query_point,
                             query_neighbors=result.landscape_neighbors,
+                            query_familiarity=result.landscape_familiarity,
+                            query_catalog_match=result.landscape_catalog_match,
                         )
                         st.plotly_chart(
                             figure,

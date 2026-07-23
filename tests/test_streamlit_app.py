@@ -43,6 +43,8 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert 'result_header_html("3D Landscape Position", "03")' in source
     assert 'color_by="h11"' in source
     assert "query_neighbors=result.landscape_neighbors" in source
+    assert "query_familiarity=result.landscape_familiarity" in source
+    assert "query_catalog_match=result.landscape_catalog_match" in source
     assert "result.landscape_familiarity" in source
     assert '"familiar": ("Familiar", "positive")' in source
     assert '"edge": ("Edge of familiar range", "warning")' in source

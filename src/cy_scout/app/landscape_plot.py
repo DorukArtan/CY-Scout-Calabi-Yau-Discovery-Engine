@@ -8,7 +8,11 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from cy_scout.landscape.catalog import HodgePairMatch
-from cy_scout.schemas import LandscapeNeighbor, LandscapePosition
+from cy_scout.schemas import (
+    LandscapeFamiliarity,
+    LandscapeNeighbor,
+    LandscapePosition,
+)
 
 COLOR_FIELDS = {
     "h11": ("h11", "h11", "Viridis"),
@@ -26,6 +30,11 @@ UI_FONT = (
 PAGE_BACKGROUND = "#07101A"
 PLOT_BACKGROUND = "#06111E"
 SURFACE_BACKGROUND = "#0D1925"
+QUERY_HALO_COLORS = {
+    "familiar": "#50D6A0",
+    "edge": "#F5C451",
+    "outside": "#F06A73",
+}
 
 
 @dataclass(frozen=True)
@@ -44,6 +53,8 @@ def build_landscape_figure(
     selected_cicy_id: str | None = None,
     query_point: LandscapeQueryPoint | None = None,
     query_neighbors: Sequence[LandscapeNeighbor] = (),
+    query_familiarity: LandscapeFamiliarity | None = None,
+    query_catalog_match: LandscapeNeighbor | None = None,
 ) -> go.Figure:
     """Build one persistent Plotly scene for known CICY catalog records."""
     if color_by not in COLOR_FIELDS:
@@ -201,8 +212,53 @@ def build_landscape_figure(
             )
         )
 
+    if query_catalog_match is not None:
+        match = query_catalog_match
+        figure.add_trace(
+            go.Scatter3d(
+                x=[match.position.x],
+                y=[match.position.y],
+                z=[match.position.z],
+                mode="markers",
+                name=f"Near-exact embedding match · CICY {match.cicy_id}",
+                uid="user-matrix-catalog-match",
+                marker={
+                    "size": 18,
+                    "color": "#50D6A0",
+                    "symbol": "circle-open",
+                    "opacity": 1,
+                    "line": {"color": "#50D6A0", "width": 4},
+                },
+                customdata=[
+                    [
+                        match.cicy_id,
+                        match.h11,
+                        match.h21,
+                        match.euler,
+                        match.distance,
+                    ]
+                ],
+                hovertemplate=(
+                    "<b>Near-exact catalog embedding match</b><br>"
+                    "CICY ID: %{customdata[0]}<br>"
+                    "h11: %{customdata[1]}<br>"
+                    "h21: %{customdata[2]}<br>"
+                    "Euler: %{customdata[3]}<br>"
+                    "Embedding distance: %{customdata[4]:.6f}<br>"
+                    "Embedding-level match; not matrix identity or proof."
+                    "<extra></extra>"
+                ),
+            )
+        )
+
     if query_point is not None:
         coordinate = query_point.position
+        halo_color = "#F06A73"
+        if query_familiarity is not None:
+            halo_color = QUERY_HALO_COLORS.get(
+                query_familiarity.label,
+                halo_color,
+            )
         figure.add_trace(
             go.Scatter3d(
                 x=[coordinate.x],
@@ -214,10 +270,10 @@ def build_landscape_figure(
                 showlegend=False,
                 marker={
                     "size": 26,
-                    "color": "#F06A73",
+                    "color": halo_color,
                     "symbol": "circle",
                     "opacity": 0.20,
-                    "line": {"color": "#F06A73", "width": 1},
+                    "line": {"color": halo_color, "width": 1},
                 },
                 hoverinfo="skip",
             )

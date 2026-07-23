@@ -48,6 +48,21 @@ def _query_neighbors():
     )
 
 
+def _familiarity(label: str):
+    assert hasattr(schemas, "LandscapeFamiliarity")
+    distances = {
+        "familiar": 1.0,
+        "edge": 8.0,
+        "outside": 13.0,
+    }
+    return schemas.LandscapeFamiliarity(
+        label=label,
+        nearest_distance=distances[label],
+        p90_distance=7.0,
+        p99_distance=12.0,
+    )
+
+
 @pytest.fixture
 def catalog_frame(tmp_path: Path) -> pd.DataFrame:
     bundle = load_v4_landscape_bundle(write_v4_landscape_bundle(tmp_path / "v4.zip"))
@@ -218,6 +233,66 @@ def test_adds_ranked_embedding_neighbors_below_user_query(
     assert neighbor_trace.customdata[0].tolist() == [1, "1", 1, 11, -2, 0.1]
     assert "Embedding distance" in neighbor_trace.hovertemplate
     assert "Rank: %{customdata[0]}" in neighbor_trace.hovertemplate
+    assert halo.uid == "user-matrix-halo"
+    assert query.uid == "user-matrix-query"
+
+
+@pytest.mark.parametrize(
+    ("label", "expected_color"),
+    [
+        ("familiar", "#50D6A0"),
+        ("edge", "#F5C451"),
+        ("outside", "#F06A73"),
+    ],
+)
+def test_colors_user_halo_by_embedding_familiarity(
+    catalog_frame: pd.DataFrame,
+    label: str,
+    expected_color: str,
+):
+    figure = _build_landscape_figure()(
+        catalog_frame,
+        query_point=_query_point(),
+        query_familiarity=_familiarity(label),
+    )
+
+    halo, query = figure.data[-2:]
+    assert halo.uid == "user-matrix-halo"
+    assert halo.marker.color == expected_color
+    assert halo.marker.line.color == expected_color
+    assert query.uid == "user-matrix-query"
+    assert query.marker.color == "#F06A73"
+
+
+def test_adds_strong_catalog_match_ring_below_user_query(
+    catalog_frame: pd.DataFrame,
+):
+    catalog_match = schemas.LandscapeNeighbor(
+        cicy_id="536",
+        h11=14,
+        h21=23,
+        euler=-18,
+        distance=0.000007,
+        position=schemas.LandscapePosition(0.4, 0.9, 1.4),
+    )
+
+    figure = _build_landscape_figure()(
+        catalog_frame,
+        query_point=_query_point(),
+        query_neighbors=(catalog_match,),
+        query_catalog_match=catalog_match,
+    )
+
+    neighbors, match_ring, halo, query = figure.data[-4:]
+    assert neighbors.uid == "user-matrix-neighbors"
+    assert match_ring.uid == "user-matrix-catalog-match"
+    assert match_ring.name == "Near-exact embedding match · CICY 536"
+    assert match_ring.marker.symbol == "circle-open"
+    assert match_ring.marker.size > neighbors.marker.size
+    assert match_ring.marker.line.width > neighbors.marker.line.width
+    assert list(match_ring.x) == [0.4]
+    assert "Embedding distance: %{customdata[4]:.6f}" in match_ring.hovertemplate
+    assert "not matrix identity" in match_ring.hovertemplate
     assert halo.uid == "user-matrix-halo"
     assert query.uid == "user-matrix-query"
 
