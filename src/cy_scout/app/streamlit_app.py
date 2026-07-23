@@ -154,6 +154,38 @@ if result is not None:
                         "Model embeddinginin 3B PCA projeksiyonu; fiziksel uzay, "
                         "modül uzayı veya matematiksel kanıt değildir."
                     )
+                    try:
+                        landscape_path = Path(DEFAULT_MODEL_PATH).expanduser()
+                        landscape_stat = landscape_path.stat()
+                        catalog_frame = _load_prediction_catalog(
+                            str(landscape_path.resolve()),
+                            landscape_stat.st_mtime_ns,
+                            landscape_stat.st_size,
+                        )
+                        query_point = LandscapeQueryPoint(
+                            position=result.landscape_position,
+                            h11=result.h11.prediction,
+                            h21=result.h21.prediction,
+                            euler=result.euler,
+                        )
+                        figure = build_landscape_figure(
+                            catalog_frame,
+                            color_by="h11",
+                            query_point=query_point,
+                            query_neighbors=result.landscape_neighbors,
+                            query_familiarity=result.landscape_familiarity,
+                            query_catalog_match=result.landscape_catalog_match,
+                        )
+                        st.plotly_chart(
+                            figure,
+                            key="cy-query-landscape-plot",
+                            width="stretch",
+                            height=720,
+                            config={"displaylogo": False, "scrollZoom": True},
+                        )
+                    except Exception as exc:
+                        st.warning(f"3B landscape could not be rendered: {exc}")
+
                     familiarity = result.landscape_familiarity
                     if familiarity is not None:
                         familiarity_label, familiarity_tone = {
@@ -196,37 +228,7 @@ if result is not None:
                             "This float32-scale embedding match does not establish "
                             "configuration-matrix identity or mathematical equivalence."
                         )
-                    try:
-                        landscape_path = Path(DEFAULT_MODEL_PATH).expanduser()
-                        landscape_stat = landscape_path.stat()
-                        catalog_frame = _load_prediction_catalog(
-                            str(landscape_path.resolve()),
-                            landscape_stat.st_mtime_ns,
-                            landscape_stat.st_size,
-                        )
-                        query_point = LandscapeQueryPoint(
-                            position=result.landscape_position,
-                            h11=result.h11.prediction,
-                            h21=result.h21.prediction,
-                            euler=result.euler,
-                        )
-                        figure = build_landscape_figure(
-                            catalog_frame,
-                            color_by="h11",
-                            query_point=query_point,
-                            query_neighbors=result.landscape_neighbors,
-                            query_familiarity=result.landscape_familiarity,
-                            query_catalog_match=result.landscape_catalog_match,
-                        )
-                        st.plotly_chart(
-                            figure,
-                            key="cy-query-landscape-plot",
-                            width="stretch",
-                            height=720,
-                            config={"displaylogo": False, "scrollZoom": True},
-                        )
-                    except Exception as exc:
-                        st.warning(f"3B landscape could not be rendered: {exc}")
+
                     if result.landscape_neighbors:
                         st.html(result_header_html("Nearest CICY records"))
                         st.caption(

@@ -55,6 +55,17 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert "Near-exact catalog embedding match" in source
     assert "does not establish" in source
     assert 'result_header_html("Nearest CICY records")' in source
+    plot_index = source.index("st.plotly_chart(")
+    familiarity_index = source.index(
+        'f"Embedding familiarity · {familiarity_label}"'
+    )
+    catalog_match_index = source.index(
+        '"Near-exact catalog embedding match · "'
+    )
+    neighbor_table_index = source.index(
+        'result_header_html("Nearest CICY records")'
+    )
+    assert plot_index < familiarity_index < catalog_match_index < neighbor_table_index
     assert '"Embedding distance": neighbor.distance' in source
     assert "192-dimensional" in source
     assert "similarity signal" in source
