@@ -33,6 +33,21 @@ def _query_point(position=(0.5, 1.0, 1.5)):
     )
 
 
+def _query_neighbors():
+    assert hasattr(schemas, "LandscapeNeighbor")
+    return tuple(
+        schemas.LandscapeNeighbor(
+            cicy_id=str(rank),
+            h11=rank,
+            h21=rank + 10,
+            euler=-2 * rank,
+            distance=rank / 10,
+            position=schemas.LandscapePosition(rank, rank + 1, rank + 2),
+        )
+        for rank in range(1, 6)
+    )
+
+
 @pytest.fixture
 def catalog_frame(tmp_path: Path) -> pd.DataFrame:
     bundle = load_v4_landscape_bundle(write_v4_landscape_bundle(tmp_path / "v4.zip"))
@@ -181,6 +196,30 @@ def test_adds_distinct_user_query_above_complete_catalog(
     assert "h21: 20" in query.hovertemplate
     assert "Euler: -20" in query.hovertemplate
     assert "CICY ID" not in query.hovertemplate
+
+
+def test_adds_ranked_embedding_neighbors_below_user_query(
+    catalog_frame: pd.DataFrame,
+):
+    neighbors = _query_neighbors()
+
+    figure = _build_landscape_figure()(
+        catalog_frame,
+        query_point=_query_point(),
+        query_neighbors=neighbors,
+    )
+
+    neighbor_trace, halo, query = figure.data[-3:]
+    assert neighbor_trace.uid == "user-matrix-neighbors"
+    assert neighbor_trace.name == "Nearest CICY records"
+    assert neighbor_trace.mode == "markers"
+    assert neighbor_trace.marker.symbol == "circle-open"
+    assert list(neighbor_trace.x) == [1, 2, 3, 4, 5]
+    assert neighbor_trace.customdata[0].tolist() == [1, "1", 1, 11, -2, 0.1]
+    assert "Embedding distance" in neighbor_trace.hovertemplate
+    assert "Rank: %{customdata[0]}" in neighbor_trace.hovertemplate
+    assert halo.uid == "user-matrix-halo"
+    assert query.uid == "user-matrix-query"
 
 
 def test_query_camera_is_bounded_finite_and_uses_smooth_transition(

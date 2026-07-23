@@ -6,9 +6,11 @@ from cy_scout.config import DEFAULT_INDEX_PATH, DEFAULT_MODEL_PATH
 from cy_scout.domain.cicy import validate_cicy_matrix
 from cy_scout.foundry.explainer import explain_with_foundry_or_fallback
 from cy_scout.landscape import (
+    LandscapeNeighborError,
     LandscapeProjectionError,
     V4LandscapeCompatibilityError,
     load_v4_landscape_bundle,
+    nearest_reference_indices,
     project_scaled_embedding,
 )
 from cy_scout.models.baseline import BaselineHodgeModel
@@ -23,6 +25,7 @@ from cy_scout.models.inference import (
 from cy_scout.schemas import (
     HodgeDistributionItem,
     HodgePrediction,
+    LandscapeNeighbor,
     LandscapePosition,
     PredictionResult,
 )
@@ -154,11 +157,15 @@ def predict(
                 "3B landscape placement requires the V4 ensemble artifact.",
             )
         else:
-            position, warning = _project_landscape_position(
+            position, neighbors, warning = _build_landscape_context(
                 resolved_model_path,
                 inference,
             )
-            result._set_landscape_context(position, warning)
+            result._set_landscape_context(
+                position,
+                warning=warning,
+                neighbors=neighbors,
+            )
     return result
 
 
@@ -173,10 +180,14 @@ def _hodge_prediction(target: TargetInference) -> HodgePrediction:
     )
 
 
-def _project_landscape_position(
+def _build_landscape_context(
     model_path: Path,
     inference: InferenceOutput,
-) -> tuple[LandscapePosition | None, str | None]:
+) -> tuple[
+    LandscapePosition | None,
+    tuple[LandscapeNeighbor, ...],
+    str | None,
+]:
     try:
         bundle = load_v4_landscape_bundle(model_path)
         coordinate = project_scaled_embedding(
@@ -184,13 +195,32 @@ def _project_landscape_position(
             bundle.pca_components,
             bundle.pca_mean,
         )
-        return LandscapePosition(*coordinate), None
+        nearest = nearest_reference_indices(
+            inference.scaled_embedding,
+            bundle.reference_embeddings,
+            limit=5,
+        )
+        neighbors = tuple(
+            LandscapeNeighbor(
+                cicy_id=str(bundle.reference_records[index]["cicy_id"]),
+                h11=int(bundle.reference_records[index]["h11"]),
+                h21=int(bundle.reference_records[index]["h21"]),
+                euler=int(bundle.reference_records[index]["euler"]),
+                distance=distance,
+                position=LandscapePosition(
+                    *bundle.reference_coordinates_3d[index].tolist()
+                ),
+            )
+            for index, distance in nearest
+        )
+        return LandscapePosition(*coordinate), neighbors, None
     except (
         FileNotFoundError,
         V4LandscapeCompatibilityError,
         LandscapeProjectionError,
+        LandscapeNeighborError,
     ) as exc:
-        return None, f"3B landscape position is unavailable: {exc}"
+        return None, (), f"3B landscape position is unavailable: {exc}"
 
 
 def _inference_error_result(

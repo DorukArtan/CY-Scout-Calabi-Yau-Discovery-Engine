@@ -21,6 +21,26 @@ class LandscapePosition:
         object.__setattr__(self, "z", coordinates[2])
 
 
+@dataclass(frozen=True)
+class LandscapeNeighbor:
+    cicy_id: str
+    h11: int
+    h21: int
+    euler: int
+    distance: float
+    position: LandscapePosition
+
+    def __post_init__(self) -> None:
+        distance = float(self.distance)
+        if not isfinite(distance) or distance < 0.0:
+            raise ValueError("landscape neighbor distance must be finite and non-negative")
+        object.__setattr__(self, "cicy_id", str(self.cicy_id))
+        object.__setattr__(self, "h11", int(self.h11))
+        object.__setattr__(self, "h21", int(self.h21))
+        object.__setattr__(self, "euler", int(self.euler))
+        object.__setattr__(self, "distance", distance)
+
+
 class HodgeDistributionItem(BaseModel):
     value: int
     probability: float
@@ -51,6 +71,9 @@ class NearestExample(BaseModel):
 
 class PredictionResult(BaseModel):
     _landscape_position: LandscapePosition | None = PrivateAttr(default=None)
+    _landscape_neighbors: tuple[LandscapeNeighbor, ...] = PrivateAttr(
+        default_factory=tuple
+    )
     _landscape_warning: str | None = PrivateAttr(default=None)
 
     valid: bool
@@ -71,12 +94,18 @@ class PredictionResult(BaseModel):
     def landscape_warning(self) -> str | None:
         return self._landscape_warning
 
+    @property
+    def landscape_neighbors(self) -> tuple[LandscapeNeighbor, ...]:
+        return self._landscape_neighbors
+
     def _set_landscape_context(
         self,
         position: LandscapePosition | None,
         warning: str | None = None,
+        neighbors: tuple[LandscapeNeighbor, ...] = (),
     ) -> None:
         self._landscape_position = position
+        self._landscape_neighbors = tuple(neighbors)
         self._landscape_warning = warning
 
 

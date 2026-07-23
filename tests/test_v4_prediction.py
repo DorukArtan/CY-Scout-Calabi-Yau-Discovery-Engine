@@ -181,6 +181,7 @@ def test_default_prediction_does_not_load_landscape_data(
     )
 
     assert result.landscape_position is None
+    assert result.landscape_neighbors == ()
     assert result.landscape_warning is None
 
 
@@ -203,6 +204,22 @@ def test_requested_landscape_position_reuses_one_scaled_inference(
 
     pca_components = np.zeros((3, 192), dtype=np.float32)
     pca_components[:, :3] = np.eye(3, dtype=np.float32)
+    reference_embeddings = np.repeat(
+        output.scaled_embedding[np.newaxis, :],
+        6,
+        axis=0,
+    )
+    reference_embeddings[:, 0] += [2.0, -1.0, 0.0, 1.0, 1.0, 3.0]
+    reference_coordinates = np.arange(18, dtype=np.float32).reshape(6, 3)
+    reference_records = [
+        {
+            "cicy_id": str(index + 1),
+            "h11": index + 10,
+            "h21": index + 20,
+            "euler": -2 * index,
+        }
+        for index in range(6)
+    ]
     monkeypatch.setattr(
         "cy_scout.models.v4_inference.load_v4_inference_engine",
         lambda received: SimpleNamespace(infer=infer),
@@ -212,6 +229,9 @@ def test_requested_landscape_position_reuses_one_scaled_inference(
         lambda received: SimpleNamespace(
             pca_components=pca_components,
             pca_mean=np.zeros(192, dtype=np.float32),
+            reference_embeddings=reference_embeddings,
+            reference_coordinates_3d=reference_coordinates,
+            reference_records=reference_records,
         ),
         raising=False,
     )
@@ -235,7 +255,21 @@ def test_requested_landscape_position_reuses_one_scaled_inference(
     assert result.landscape_position.z == pytest.approx(
         float(output.scaled_embedding[2])
     )
+    assert [
+        (neighbor.cicy_id, neighbor.distance)
+        for neighbor in result.landscape_neighbors
+    ] == [
+        ("3", 0.0),
+        ("2", 1.0),
+        ("4", 1.0),
+        ("5", 1.0),
+        ("1", 2.0),
+    ]
+    assert result.landscape_neighbors[0].position == schemas.LandscapePosition(
+        *reference_coordinates[2]
+    )
     assert "landscape_position" not in result.model_dump()
+    assert "landscape_neighbors" not in result.model_dump()
     assert "landscape_warning" not in result.model_dump()
 
 
@@ -277,5 +311,6 @@ def test_landscape_failure_preserves_successful_prediction(
     ] == list(output.h21.top_k)
     assert result.euler == output.euler
     assert result.landscape_position is None
+    assert result.landscape_neighbors == ()
     assert result.landscape_warning is not None
     assert "broken landscape" in result.landscape_warning

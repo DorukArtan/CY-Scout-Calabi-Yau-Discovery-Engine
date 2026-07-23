@@ -167,6 +167,7 @@ if result is not None:
                             catalog_frame,
                             color_by="h11",
                             query_point=query_point,
+                            query_neighbors=result.landscape_neighbors,
                         )
                         st.plotly_chart(
                             figure,
@@ -177,6 +178,36 @@ if result is not None:
                         )
                     except Exception as exc:
                         st.warning(f"3B landscape could not be rendered: {exc}")
+                    if result.landscape_neighbors:
+                        st.html(result_header_html("Nearest CICY records"))
+                        st.caption(
+                            "Euclidean distance in the model's 192-dimensional "
+                            "scaled embedding; it is a similarity signal, not a "
+                            "geometric or mathematical proof."
+                        )
+                        st.dataframe(
+                            [
+                                {
+                                    "Rank": rank,
+                                    "CICY ID": neighbor.cicy_id,
+                                    "h11": neighbor.h11,
+                                    "h21": neighbor.h21,
+                                    "Euler": neighbor.euler,
+                                    "Embedding distance": neighbor.distance,
+                                }
+                                for rank, neighbor in enumerate(
+                                    result.landscape_neighbors,
+                                    start=1,
+                                )
+                            ],
+                            hide_index=True,
+                            width="stretch",
+                            column_config={
+                                "Embedding distance": st.column_config.NumberColumn(
+                                    format="%.6f"
+                                )
+                            },
+                        )
             elif result.landscape_warning:
                 with st.container(key="cy-query-landscape"):
                     st.html(result_header_html("3D Landscape Position", "03"))

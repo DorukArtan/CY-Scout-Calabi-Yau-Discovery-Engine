@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from cy_scout.landscape.catalog import HodgePairMatch
-from cy_scout.schemas import LandscapePosition
+from cy_scout.schemas import LandscapeNeighbor, LandscapePosition
 
 COLOR_FIELDS = {
     "h11": ("h11", "h11", "Viridis"),
@@ -43,6 +43,7 @@ def build_landscape_figure(
     highlighted_pairs: Sequence[HodgePairMatch] = (),
     selected_cicy_id: str | None = None,
     query_point: LandscapeQueryPoint | None = None,
+    query_neighbors: Sequence[LandscapeNeighbor] = (),
 ) -> go.Figure:
     """Build one persistent Plotly scene for known CICY catalog records."""
     if color_by not in COLOR_FIELDS:
@@ -159,6 +160,46 @@ def build_landscape_figure(
                     hovertemplate="<b>Seçili kayıt</b><br>" + _hover_template(),
                 )
             )
+
+    if query_neighbors:
+        neighbor_custom_data = np.empty((len(query_neighbors), 6), dtype=object)
+        for rank, neighbor in enumerate(query_neighbors, start=1):
+            neighbor_custom_data[rank - 1] = [
+                rank,
+                neighbor.cicy_id,
+                neighbor.h11,
+                neighbor.h21,
+                neighbor.euler,
+                neighbor.distance,
+            ]
+        figure.add_trace(
+            go.Scatter3d(
+                x=[neighbor.position.x for neighbor in query_neighbors],
+                y=[neighbor.position.y for neighbor in query_neighbors],
+                z=[neighbor.position.z for neighbor in query_neighbors],
+                mode="markers",
+                name="Nearest CICY records",
+                uid="user-matrix-neighbors",
+                marker={
+                    "size": 10,
+                    "color": "#48C8E8",
+                    "symbol": "circle-open",
+                    "opacity": 1,
+                    "line": {"color": "#E7EEF5", "width": 2},
+                },
+                customdata=neighbor_custom_data,
+                hovertemplate=(
+                    "<b>Nearest reference</b><br>"
+                    "Rank: %{customdata[0]}<br>"
+                    "CICY ID: %{customdata[1]}<br>"
+                    "h11: %{customdata[2]}<br>"
+                    "h21: %{customdata[3]}<br>"
+                    "Euler: %{customdata[4]}<br>"
+                    "Embedding distance: %{customdata[5]:.6f}"
+                    "<extra></extra>"
+                ),
+            )
+        )
 
     if query_point is not None:
         coordinate = query_point.position
