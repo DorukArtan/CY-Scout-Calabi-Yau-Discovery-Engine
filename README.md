@@ -99,6 +99,15 @@ This view is a catalog visualization, not physical space, moduli space, a model
 prediction, or mathematical proof. The landscape page itself remains PyTorch-free
 and does not position a newly entered matrix.
 
+On the main analysis page, a valid user matrix can be projected with the live V4
+model and compared with known records in the full 192-dimensional scaled embedding.
+The selected result count controls the number of highlighted and tabulated
+neighbors. The nearest distance is compared with the bundle's different-group p90
+and p99 reference thresholds to show a conservative `Familiar`, `Edge`, or `Outside`
+model-familiarity label. A distance within the documented float32 tolerance is
+reported as a near-exact catalog embedding match, not as configuration-matrix
+identity, mathematical equivalence, or proof.
+
 ## Google Colab Training
 
 Open `notebooks/cy_scout_colab_training.ipynb` directly in Google Colab. The notebook is standalone: it does not clone this repository or install CY-Scout.

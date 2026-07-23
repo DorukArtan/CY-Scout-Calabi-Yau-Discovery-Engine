@@ -27,6 +27,8 @@ def test_predict_respects_the_optional_v4_inference_runtime():
     assert body["valid"] is True
     assert "landscape_position" not in body
     assert "landscape_neighbors" not in body
+    assert "landscape_familiarity" not in body
+    assert "landscape_catalog_match" not in body
     assert "landscape_warning" not in body
     if importlib.util.find_spec("torch") is None:
         assert body["h11"] is None
@@ -48,4 +50,6 @@ def test_prediction_schema_does_not_expose_private_landscape_context():
 
     assert "landscape_position" not in properties
     assert "landscape_neighbors" not in properties
+    assert "landscape_familiarity" not in properties
+    assert "landscape_catalog_match" not in properties
     assert "landscape_warning" not in properties

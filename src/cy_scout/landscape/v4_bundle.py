@@ -6,6 +6,7 @@ import json
 import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -44,6 +45,7 @@ class V4LandscapeBundle:
     pca_components: np.ndarray
     pca_mean: np.ndarray
     pca_explained_variance_ratio: np.ndarray
+    different_group_neighbor_quantiles: Mapping[str, float] | None
     reference_records: tuple[Mapping[str, Any], ...]
 
 
@@ -70,6 +72,7 @@ def load_v4_landscape_bundle(path: str | Path) -> V4LandscapeBundle:
 
     manifest = _parse_manifest(manifest_bytes)
     _validate_manifest(manifest)
+    distance_quantiles = _optional_distance_quantiles(manifest)
     _validate_checksum(manifest, "landscape.npz", landscape_bytes)
     _validate_checksum(manifest, "reference_records.jsonl", records_bytes)
 
@@ -91,6 +94,7 @@ def load_v4_landscape_bundle(path: str | Path) -> V4LandscapeBundle:
         pca_components=arrays["pca_components"],
         pca_mean=arrays["pca_mean"],
         pca_explained_variance_ratio=arrays["pca_explained_variance_ratio"],
+        different_group_neighbor_quantiles=distance_quantiles,
         reference_records=frozen_records,
     )
 
@@ -126,6 +130,32 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> None:
         )
     if not isinstance(manifest.get("member_checksums"), dict):
         raise V4LandscapeCompatibilityError("manifest member_checksums must be a JSON object")
+
+
+def _optional_distance_quantiles(
+    manifest: Mapping[str, Any],
+) -> Mapping[str, float] | None:
+    value = manifest.get("different_group_neighbor_quantiles")
+    if value is None:
+        return None
+    if not isinstance(value, dict) or not {"p90", "p99"}.issubset(value):
+        raise V4LandscapeCompatibilityError(
+            "different-group neighbor quantiles must contain p90 and p99"
+        )
+    if any(
+        isinstance(value[key], bool) or not isinstance(value[key], (int, float))
+        for key in ("p90", "p99")
+    ):
+        raise V4LandscapeCompatibilityError(
+            "different-group neighbor quantiles must be numeric"
+        )
+    p90 = float(value["p90"])
+    p99 = float(value["p99"])
+    if not isfinite(p90) or not isfinite(p99) or p90 < 0.0 or p90 > p99:
+        raise V4LandscapeCompatibilityError(
+            "different-group neighbor quantiles must be finite, non-negative, and ordered"
+        )
+    return MappingProxyType({"p90": p90, "p99": p99})
 
 
 def _validate_checksum(manifest: Mapping[str, Any], member: str, payload: bytes) -> None:

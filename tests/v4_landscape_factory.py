@@ -120,6 +120,10 @@ def write_v4_landscape_bundle(path: Path, *, mutation: str | None = None) -> Pat
     manifest = {
         "artifact_version": 4,
         "artifact_type": "cy_scout_multitask_ensemble_landscape",
+        "different_group_neighbor_quantiles": {
+            "p90": 7.0,
+            "p99": 12.0,
+        },
         "member_checksums": {
             "landscape.npz": hashlib.sha256(landscape_bytes).hexdigest(),
             "reference_records.jsonl": hashlib.sha256(records_bytes).hexdigest(),
@@ -132,6 +136,13 @@ def write_v4_landscape_bundle(path: Path, *, mutation: str | None = None) -> Pat
         manifest["artifact_type"] = "unexpected"
     elif mutation == "checksum":
         manifest["member_checksums"]["landscape.npz"] = "0" * 64
+    elif mutation == "invalid_neighbor_quantiles":
+        manifest["different_group_neighbor_quantiles"] = {
+            "p90": 13.0,
+            "p99": 12.0,
+        }
+    elif mutation == "missing_neighbor_quantiles":
+        manifest.pop("different_group_neighbor_quantiles")
 
     with zipfile.ZipFile(path, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest, sort_keys=True))

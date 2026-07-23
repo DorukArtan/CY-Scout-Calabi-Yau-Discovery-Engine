@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from cy_scout.config import DEFAULT_INDEX_PATH, DEFAULT_MODEL_PATH
 from cy_scout.domain.cicy import validate_cicy_matrix
 from cy_scout.foundry.explainer import explain_with_foundry_or_fallback
 from cy_scout.landscape import (
+    LandscapeFamiliarityError,
     LandscapeNeighborError,
     LandscapeProjectionError,
     V4LandscapeCompatibilityError,
+    assess_landscape_familiarity,
+    is_near_exact_embedding_match,
     load_v4_landscape_bundle,
     nearest_reference_indices,
     project_scaled_embedding,
@@ -25,6 +29,7 @@ from cy_scout.models.inference import (
 from cy_scout.schemas import (
     HodgeDistributionItem,
     HodgePrediction,
+    LandscapeFamiliarity,
     LandscapeNeighbor,
     LandscapePosition,
     PredictionResult,
@@ -39,6 +44,15 @@ COLAB_TRAINING_MESSAGE = (
     "artifacts/models/cy_scout_model_bundle_v4.zip and install live inference with "
     "pip install -e \".[inference]\"."
 )
+
+
+@dataclass(frozen=True)
+class _LandscapeContext:
+    position: LandscapePosition | None = None
+    neighbors: tuple[LandscapeNeighbor, ...] = ()
+    familiarity: LandscapeFamiliarity | None = None
+    catalog_match: LandscapeNeighbor | None = None
+    warning: str | None = None
 
 
 def predict(
@@ -157,15 +171,17 @@ def predict(
                 "3B landscape placement requires the V4 ensemble artifact.",
             )
         else:
-            position, neighbors, warning = _build_landscape_context(
+            context = _build_landscape_context(
                 resolved_model_path,
                 inference,
                 neighbor_limit=top_k,
             )
             result._set_landscape_context(
-                position,
-                warning=warning,
-                neighbors=neighbors,
+                context.position,
+                warning=context.warning,
+                neighbors=context.neighbors,
+                familiarity=context.familiarity,
+                catalog_match=context.catalog_match,
             )
     return result
 
@@ -186,11 +202,7 @@ def _build_landscape_context(
     inference: InferenceOutput,
     *,
     neighbor_limit: int,
-) -> tuple[
-    LandscapePosition | None,
-    tuple[LandscapeNeighbor, ...],
-    str | None,
-]:
+) -> _LandscapeContext:
     try:
         bundle = load_v4_landscape_bundle(model_path)
         coordinate = project_scaled_embedding(
@@ -216,14 +228,35 @@ def _build_landscape_context(
             )
             for index, distance in nearest
         )
-        return LandscapePosition(*coordinate), neighbors, None
+        familiarity = None
+        quantiles = bundle.different_group_neighbor_quantiles
+        if quantiles is not None:
+            familiarity = assess_landscape_familiarity(
+                neighbors[0].distance,
+                p90_distance=quantiles["p90"],
+                p99_distance=quantiles["p99"],
+            )
+        catalog_match = (
+            neighbors[0]
+            if is_near_exact_embedding_match(neighbors[0].distance)
+            else None
+        )
+        return _LandscapeContext(
+            position=LandscapePosition(*coordinate),
+            neighbors=neighbors,
+            familiarity=familiarity,
+            catalog_match=catalog_match,
+        )
     except (
         FileNotFoundError,
         V4LandscapeCompatibilityError,
         LandscapeProjectionError,
         LandscapeNeighborError,
+        LandscapeFamiliarityError,
     ) as exc:
-        return None, (), f"3B landscape position is unavailable: {exc}"
+        return _LandscapeContext(
+            warning=f"3B landscape position is unavailable: {exc}"
+        )
 
 
 def _inference_error_result(

@@ -31,6 +31,10 @@ def test_loads_valid_v4_landscape_bundle(tmp_path: Path):
     assert bundle.pca_mean.flags.writeable is False
     np.testing.assert_allclose(bundle.pca_explained_variance_ratio, [0.30, 0.15, 0.05])
     assert bundle.reference_records[0]["cicy_id"] == "1"
+    assert bundle.different_group_neighbor_quantiles == {
+        "p90": 7.0,
+        "p99": 12.0,
+    }
 
 
 @pytest.mark.parametrize(
@@ -52,6 +56,7 @@ def test_loads_valid_v4_landscape_bundle(tmp_path: Path):
         ("wrong_pca_mean_shape", "pca_mean"),
         ("non_finite_pca", "finite"),
         ("object_pca", "pickle"),
+        ("invalid_neighbor_quantiles", "neighbor quantiles"),
         ("invalid_zip", "valid ZIP"),
     ],
 )
@@ -70,6 +75,20 @@ def test_missing_bundle_keeps_file_not_found_semantics(tmp_path: Path):
 
     with pytest.raises(FileNotFoundError, match="V4 landscape bundle not found"):
         load_v4_landscape_bundle(tmp_path / "missing.zip")
+
+
+def test_keeps_landscape_compatible_when_optional_quantiles_are_absent(
+    tmp_path: Path,
+):
+    _, load_v4_landscape_bundle = _loader_api()
+    bundle = load_v4_landscape_bundle(
+        write_v4_landscape_bundle(
+            tmp_path / "v4.zip",
+            mutation="missing_neighbor_quantiles",
+        )
+    )
+
+    assert bundle.different_group_neighbor_quantiles is None
 
 
 def test_config_exposes_v4_landscape_path_without_changing_v2_default():

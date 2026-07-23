@@ -182,6 +182,8 @@ def test_default_prediction_does_not_load_landscape_data(
 
     assert result.landscape_position is None
     assert result.landscape_neighbors == ()
+    assert result.landscape_familiarity is None
+    assert result.landscape_catalog_match is None
     assert result.landscape_warning is None
 
 
@@ -233,6 +235,7 @@ def test_requested_landscape_position_reuses_one_scaled_inference(
             reference_embeddings=reference_embeddings,
             reference_coordinates_3d=reference_coordinates,
             reference_records=reference_records,
+            different_group_neighbor_quantiles={"p90": 7.0, "p99": 12.0},
         ),
         raising=False,
     )
@@ -270,8 +273,17 @@ def test_requested_landscape_position_reuses_one_scaled_inference(
     assert result.landscape_neighbors[0].position == schemas.LandscapePosition(
         *reference_coordinates[2]
     )
+    assert result.landscape_familiarity == schemas.LandscapeFamiliarity(
+        label="familiar",
+        nearest_distance=0.0,
+        p90_distance=7.0,
+        p99_distance=12.0,
+    )
+    assert result.landscape_catalog_match == result.landscape_neighbors[0]
     assert "landscape_position" not in result.model_dump()
     assert "landscape_neighbors" not in result.model_dump()
+    assert "landscape_familiarity" not in result.model_dump()
+    assert "landscape_catalog_match" not in result.model_dump()
     assert "landscape_warning" not in result.model_dump()
 
 
@@ -314,5 +326,7 @@ def test_landscape_failure_preserves_successful_prediction(
     assert result.euler == output.euler
     assert result.landscape_position is None
     assert result.landscape_neighbors == ()
+    assert result.landscape_familiarity is None
+    assert result.landscape_catalog_match is None
     assert result.landscape_warning is not None
     assert "broken landscape" in result.landscape_warning

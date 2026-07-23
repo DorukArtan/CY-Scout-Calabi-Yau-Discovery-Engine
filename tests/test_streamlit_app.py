@@ -43,6 +43,15 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert 'result_header_html("3D Landscape Position", "03")' in source
     assert 'color_by="h11"' in source
     assert "query_neighbors=result.landscape_neighbors" in source
+    assert "result.landscape_familiarity" in source
+    assert '"familiar": ("Familiar", "positive")' in source
+    assert '"edge": ("Edge of familiar range", "warning")' in source
+    assert '"outside": ("Outside familiar range", "danger")' in source
+    assert "Nearest 192D distance" in source
+    assert "not mathematical validity" in source
+    assert "result.landscape_catalog_match" in source
+    assert "Near-exact catalog embedding match" in source
+    assert "does not establish" in source
     assert 'result_header_html("Nearest CICY records")' in source
     assert '"Embedding distance": neighbor.distance' in source
     assert "192-dimensional" in source
