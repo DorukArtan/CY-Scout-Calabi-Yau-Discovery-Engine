@@ -24,7 +24,10 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert "result.h21.top_k" in source
     assert "candidate.value" in source
     assert "candidate.probability" in source
-    assert 'st.slider("Top K", min_value=1, max_value=10, value=3)' in source
+    assert '"Result count (Top K / neighbors)"' in source
+    assert "min_value=1" in source
+    assert "max_value=10" in source
+    assert "value=3" in source
     assert "include_landscape_position=True" in source
     assert "result.landscape_position" in source
     assert "result.landscape_warning" in source

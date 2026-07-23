@@ -196,10 +196,11 @@ def test_requested_landscape_position_reuses_one_scaled_inference(
         embedding=np.full(192, -99.0, dtype=np.float32),
         scaled_embedding=np.arange(192, dtype=np.float32) / 10.0,
     )
-    calls = {"infer": 0}
+    calls = {"infer": 0, "top_k": None}
 
     def infer(matrix, top_k):
         calls["infer"] += 1
+        calls["top_k"] = top_k
         return output
 
     pca_components = np.zeros((3, 192), dtype=np.float32)
@@ -241,10 +242,12 @@ def test_requested_landscape_position_reuses_one_scaled_inference(
         model_path=path,
         index_path=None,
         include_explanation=False,
+        top_k=4,
         include_landscape_position=True,
     )
 
     assert calls["infer"] == 1
+    assert calls["top_k"] == 4
     assert result.landscape_position is not None
     assert result.landscape_position.x == pytest.approx(
         float(output.scaled_embedding[0])
@@ -263,7 +266,6 @@ def test_requested_landscape_position_reuses_one_scaled_inference(
         ("2", 1.0),
         ("4", 1.0),
         ("5", 1.0),
-        ("1", 2.0),
     ]
     assert result.landscape_neighbors[0].position == schemas.LandscapePosition(
         *reference_coordinates[2]

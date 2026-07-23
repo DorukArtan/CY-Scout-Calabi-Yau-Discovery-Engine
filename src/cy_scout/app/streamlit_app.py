@@ -48,7 +48,12 @@ with st.container(key="cy-input-workspace"):
     with explanation_column:
         include_explanation = st.checkbox("Include explanation", value=True)
     with top_k_column:
-        top_k = st.slider("Top K", min_value=1, max_value=10, value=3)
+        top_k = st.slider(
+            "Result count (Top K / neighbors)",
+            min_value=1,
+            max_value=10,
+            value=3,
+        )
 
     if st.button("Analyze", type="primary", width="stretch"):
         with st.status("Geometry is being analyzed…", expanded=False) as status:

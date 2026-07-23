@@ -160,6 +160,7 @@ def predict(
             position, neighbors, warning = _build_landscape_context(
                 resolved_model_path,
                 inference,
+                neighbor_limit=top_k,
             )
             result._set_landscape_context(
                 position,
@@ -183,6 +184,8 @@ def _hodge_prediction(target: TargetInference) -> HodgePrediction:
 def _build_landscape_context(
     model_path: Path,
     inference: InferenceOutput,
+    *,
+    neighbor_limit: int,
 ) -> tuple[
     LandscapePosition | None,
     tuple[LandscapeNeighbor, ...],
@@ -198,7 +201,7 @@ def _build_landscape_context(
         nearest = nearest_reference_indices(
             inference.scaled_embedding,
             bundle.reference_embeddings,
-            limit=5,
+            limit=neighbor_limit,
         )
         neighbors = tuple(
             LandscapeNeighbor(
