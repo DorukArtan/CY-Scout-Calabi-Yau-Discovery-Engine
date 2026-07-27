@@ -14,6 +14,7 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert "result_header_html" in source
     assert "st.status(" in source
     assert "parse_matrix_text(matrix_text)" in source
+    assert "classify_cicy_matrix(matrix)" in source
     assert "predict(" in source
     assert 'if st.button("Analyze"' in source
     assert "st.dataframe" in source
@@ -40,7 +41,7 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     )
     assert 'key="cy-query-landscape"' in source
     assert 'key="cy-query-landscape-plot"' in source
-    assert 'result_header_html("3D Landscape Position", "03")' in source
+    assert 'result_header_html("3D Landscape Position", "04")' in source
     assert 'color_by="h11"' in source
     assert "query_neighbors=result.landscape_neighbors" in source
     assert "query_familiarity=result.landscape_familiarity" in source
@@ -69,3 +70,9 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert '"Embedding distance": neighbor.distance' in source
     assert "192-dimensional" in source
     assert "similarity signal" in source
+    assert 'key="cy-result-matrix-type"' in source
+    assert "matrix_type_card_html(matrix_classification)" in source
+    validation_index = source.index('key="cy-result-validation"')
+    matrix_type_index = source.index('key="cy-result-matrix-type"')
+    predictions_index = source.index('key="cy-result-predictions"')
+    assert validation_index < matrix_type_index < predictions_index

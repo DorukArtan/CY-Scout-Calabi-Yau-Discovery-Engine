@@ -6,10 +6,12 @@ import pytest
 from cy_scout.app import ui
 from cy_scout.app.ui import (
     confidence_bar_html,
+    matrix_type_card_html,
     metric_row_html,
     result_header_html,
     status_pill_html,
 )
+from cy_scout.domain.matrix_type import classify_cicy_matrix
 
 
 def render_top_k_card(
@@ -88,6 +90,47 @@ def test_top_k_card_rejects_out_of_range_probabilities(probability: float):
         render_top_k_card("h11", 1, [(1, probability)])
 
 
+def test_matrix_type_card_renders_exact_named_pattern_and_source():
+    classification = classify_cicy_matrix([[5]])
+
+    markup = matrix_type_card_html(classification)
+
+    assert "Exact configuration-pattern match" in markup
+    assert "Quintic" in markup
+    assert "P^4" in markup
+    assert "Codimension" in markup
+    assert "(5)" in markup
+    assert "Quintic threefold" in markup
+    assert classification.reference_url in markup
+    assert 'rel="noopener noreferrer"' in markup
+    assert "cy-matrix-type--named-pattern" in markup
+
+
+def test_matrix_type_card_renders_structural_fallback_without_invented_source():
+    classification = classify_cicy_matrix([[1, 1], [2, 1], [1, 2]])
+
+    markup = matrix_type_card_html(classification)
+
+    assert "Structural description" in markup
+    assert "Unnamed CICY-style configuration" in markup
+    assert "P^1 × P^2 × P^2" in markup
+    assert "(1, 2, 1), (1, 1, 2)" in markup
+    assert "No verified named pattern matched" in markup
+    assert "<a " not in markup
+
+
+def test_matrix_type_card_renders_invalid_state_without_assigning_a_type():
+    classification = classify_cicy_matrix([[1, 1], [1, 1]])
+
+    markup = matrix_type_card_html(classification)
+
+    assert "Classification unavailable" in markup
+    assert "No matrix type assigned" in markup
+    assert "deterministic CICY validation failed" in markup
+    assert "Expected complex dimension 3" in markup
+    assert "cy-matrix-type--invalid" in markup
+
+
 def test_status_and_header_helpers_escape_labels():
     assert "&lt;unsafe&gt;" in status_pill_html("<unsafe>", tone="positive")
     assert "&lt;unsafe&gt;" in result_header_html("<unsafe>", "01")
@@ -105,6 +148,8 @@ def test_local_stylesheet_contains_tokens_motion_and_reduced_motion():
     assert "@keyframes cy-top-k-row-reveal" in css
     assert ".st-key-cy-top-k-results" in css
     assert ".st-key-cy-query-landscape" in css
+    assert ".cy-matrix-type" in css
+    assert ".st-key-cy-result-matrix-type" in css
 
 
 def test_local_stylesheet_restores_contrast_and_branded_form_controls():

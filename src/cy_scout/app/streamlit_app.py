@@ -9,6 +9,7 @@ from cy_scout.app.landscape_plot import LandscapeQueryPoint, build_landscape_fig
 from cy_scout.app.ui import (
     confidence_bar_html,
     inject_global_styles,
+    matrix_type_card_html,
     metric_row_html,
     result_header_html,
     status_pill_html,
@@ -16,6 +17,10 @@ from cy_scout.app.ui import (
 )
 from cy_scout.config import DEFAULT_MODEL_PATH
 from cy_scout.domain.matrix_io import parse_matrix_text
+from cy_scout.domain.matrix_type import (
+    MatrixTypeClassification,
+    classify_cicy_matrix,
+)
 from cy_scout.landscape import build_catalog_frame, load_v4_landscape_bundle
 from cy_scout.models.predict import predict
 from cy_scout.schemas import PredictionResult
@@ -37,6 +42,7 @@ with st.container(key="cy-prediction-shell"):
     )
 
 result: PredictionResult | None = None
+matrix_classification: MatrixTypeClassification | None = None
 with st.container(key="cy-input-workspace"):
     st.html(result_header_html("Configuration matrix", "INPUT"))
     matrix_text = st.text_area(
@@ -59,6 +65,7 @@ with st.container(key="cy-input-workspace"):
         with st.status("Geometry is being analyzed…", expanded=False) as status:
             try:
                 matrix = parse_matrix_text(matrix_text)
+                matrix_classification = classify_cicy_matrix(matrix)
                 result = predict(
                     matrix,
                     include_explanation=include_explanation,
@@ -95,9 +102,14 @@ if result is not None:
                     )
                 )
 
+        if matrix_classification is not None:
+            with st.container(key="cy-result-matrix-type"):
+                st.html(result_header_html("Matrix classification", "02"))
+                st.html(matrix_type_card_html(matrix_classification))
+
         if result.h11 and result.h21:
             with st.container(key="cy-result-predictions"):
-                st.html(result_header_html("Predictions", "02"))
+                st.html(result_header_html("Predictions", "03"))
                 h11_column, h21_column, euler_column = st.columns(3)
                 with h11_column:
                     st.html(metric_row_html("h11", result.h11.prediction))
@@ -149,7 +161,7 @@ if result is not None:
 
             if result.landscape_position is not None:
                 with st.container(key="cy-query-landscape"):
-                    st.html(result_header_html("3D Landscape Position", "03"))
+                    st.html(result_header_html("3D Landscape Position", "04"))
                     st.caption(
                         "Model embeddinginin 3B PCA projeksiyonu; fiziksel uzay, "
                         "modül uzayı veya matematiksel kanıt değildir."
@@ -261,12 +273,12 @@ if result is not None:
                         )
             elif result.landscape_warning:
                 with st.container(key="cy-query-landscape"):
-                    st.html(result_header_html("3D Landscape Position", "03"))
+                    st.html(result_header_html("3D Landscape Position", "04"))
                     st.warning(result.landscape_warning)
 
         if result.nearest_examples:
             with st.container(key="cy-result-neighbors"):
-                st.html(result_header_html("Nearest examples", "04"))
+                st.html(result_header_html("Nearest examples", "05"))
                 st.dataframe(
                     [example.model_dump() for example in result.nearest_examples],
                     hide_index=True,
@@ -275,7 +287,7 @@ if result is not None:
 
         if result.explanation:
             with st.container(key="cy-result-explanation"):
-                st.html(result_header_html("Explanation", "05"))
+                st.html(result_header_html("Explanation", "06"))
                 st.write(result.explanation)
 
         if result.warnings:

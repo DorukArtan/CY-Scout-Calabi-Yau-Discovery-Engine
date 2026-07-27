@@ -142,11 +142,12 @@ permutations before matching a small, source-qualified registry. It recognizes
 Quintic, Bicubic, Tetraquadric, two explicitly distinguished Split Quintic
 configurations, and Schoen / Split Bicubic only when an exact pattern matches.
 Otherwise it returns a structural description containing the ambient product,
-codimension, and polynomial multi-degrees. Invalid matrices receive no type.
+codimension, and polynomial multi-degrees. Invalid matrices receive no type. Analyze
+shows this deterministic classification separately from the ML predictions.
 
-Planned UI and Foundry work will expose this result in Analyze and send only the
-bounded classification to Foundry Local for Turkish wording. The language model
-will not invent the type or alter deterministic validation and ML prediction values.
+Planned Foundry work will send only this bounded classification to Foundry Local for
+Turkish wording. The language model will not invent the type or alter deterministic
+validation and ML prediction values.
 
 ## Data Notice
 

@@ -7,6 +7,8 @@ from typing import Literal
 
 import streamlit as st
 
+from cy_scout.domain.matrix_type import MatrixTypeClassification
+
 ASSET_DIR = Path(__file__).with_name("assets")
 STYLESHEET_PATH = ASSET_DIR / "cy_scout.css"
 StatusTone = Literal["neutral", "positive", "warning", "danger"]
@@ -133,6 +135,94 @@ def top_k_card_html(
         f'<span class="cy-top-k__count">{_escaped(title)}</span>'
         "</div>"
         f"{body_markup}"
+        "</section>"
+    )
+
+
+def matrix_type_card_html(classification: MatrixTypeClassification) -> str:
+    """Build a deterministic matrix-classification card."""
+    kind_class = classification.kind.replace("_", "-")
+    kind_labels = {
+        "named_pattern": "Exact configuration-pattern match",
+        "structural": "Structural description",
+        "invalid": "Classification unavailable",
+    }
+    titles = {
+        "named_pattern": classification.display_name or "Named configuration pattern",
+        "structural": "Unnamed CICY-style configuration",
+        "invalid": "No matrix type assigned",
+    }
+
+    facts: list[tuple[str, str]] = []
+    if classification.ambient_space is not None:
+        facts.append(("Ambient product", classification.ambient_space))
+    if classification.codimension is not None:
+        facts.append(("Codimension", str(classification.codimension)))
+    if classification.polynomial_multidegrees:
+        multidegrees = ", ".join(
+            "(" + ", ".join(str(value) for value in multidegree) + ")"
+            for multidegree in classification.polynomial_multidegrees
+        )
+        facts.append(("Polynomial multidegrees", multidegrees))
+
+    facts_markup = "".join(
+        '<div class="cy-matrix-type__fact">'
+        f'<span class="cy-matrix-type__fact-label">{_escaped(label)}</span>'
+        f'<span class="cy-matrix-type__fact-value">{_escaped(value)}</span>'
+        "</div>"
+        for label, value in facts
+    )
+    if facts_markup:
+        facts_markup = f'<div class="cy-matrix-type__facts">{facts_markup}</div>'
+
+    aliases_markup = ""
+    if classification.aliases:
+        aliases_markup = (
+            '<p class="cy-matrix-type__aliases">'
+            "<span>Also known as</span> "
+            f"{_escaped(', '.join(classification.aliases))}"
+            "</p>"
+        )
+
+    errors_markup = ""
+    if classification.validation_errors:
+        error_items = "".join(
+            f"<li>{_escaped(error)}</li>"
+            for error in classification.validation_errors
+        )
+        errors_markup = (
+            '<ul class="cy-matrix-type__errors" aria-label="Validation errors">'
+            f"{error_items}"
+            "</ul>"
+        )
+
+    reference_markup = ""
+    if classification.reference_url is not None:
+        if not classification.reference_url.startswith("https://"):
+            raise ValueError("matrix type reference URL must use HTTPS")
+        reference_markup = (
+            '<a class="cy-matrix-type__reference" '
+            f'href="{_escaped(classification.reference_url)}" '
+            'target="_blank" rel="noopener noreferrer">'
+            "Scientific reference ↗"
+            "</a>"
+        )
+
+    return (
+        f'<section class="cy-matrix-type cy-matrix-type--{kind_class}" '
+        'aria-label="Matrix classification">'
+        '<div class="cy-matrix-type__header">'
+        '<div>'
+        f'<span class="cy-matrix-type__eyebrow">{kind_labels[classification.kind]}</span>'
+        f'<h3 class="cy-matrix-type__title">{_escaped(titles[classification.kind])}</h3>'
+        "</div>"
+        '<span class="cy-matrix-type__method">DETERMINISTIC</span>'
+        "</div>"
+        f'<p class="cy-matrix-type__description">{_escaped(classification.description)}</p>'
+        f"{facts_markup}"
+        f"{aliases_markup}"
+        f"{errors_markup}"
+        f"{reference_markup}"
         "</section>"
     )
 
