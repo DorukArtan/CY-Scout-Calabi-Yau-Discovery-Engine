@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, PrivateAttr
 
+ExplanationSource = Literal["foundry_local", "deterministic"]
+
 
 @dataclass(frozen=True)
 class LandscapePosition:
@@ -79,6 +81,7 @@ class NearestExample(BaseModel):
 
 
 class PredictionResult(BaseModel):
+    _explanation_source: ExplanationSource | None = PrivateAttr(default=None)
     _landscape_position: LandscapePosition | None = PrivateAttr(default=None)
     _landscape_neighbors: tuple[LandscapeNeighbor, ...] = PrivateAttr(
         default_factory=tuple
@@ -96,6 +99,10 @@ class PredictionResult(BaseModel):
     nearest_examples: list[NearestExample] = Field(default_factory=list)
     explanation: str | None
     warnings: list[str] = Field(default_factory=list)
+
+    @property
+    def explanation_source(self) -> ExplanationSource | None:
+        return self._explanation_source
 
     @property
     def landscape_position(self) -> LandscapePosition | None:
@@ -130,6 +137,12 @@ class PredictionResult(BaseModel):
         self._landscape_familiarity = familiarity
         self._landscape_catalog_match = catalog_match
         self._landscape_warning = warning
+
+    def _set_explanation_source(
+        self,
+        source: ExplanationSource,
+    ) -> None:
+        self._explanation_source = source
 
 
 class PredictRequest(BaseModel):

@@ -288,6 +288,23 @@ if result is not None:
         if result.explanation:
             with st.container(key="cy-result-explanation"):
                 st.html(result_header_html("Explanation", "06"))
+                if result.explanation_source is not None:
+                    explanation_label, explanation_tone = {
+                        "foundry_local": (
+                            "Explanation source · Foundry Local",
+                            "positive",
+                        ),
+                        "deterministic": (
+                            "Explanation source · Deterministic fallback",
+                            "neutral",
+                        ),
+                    }[result.explanation_source]
+                    st.html(
+                        status_pill_html(
+                            explanation_label,
+                            tone=explanation_tone,
+                        )
+                    )
                 st.write(result.explanation)
 
         if result.warnings:

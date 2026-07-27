@@ -1,7 +1,47 @@
+import json
 from pathlib import Path
 
-from cy_scout.foundry.explainer import explain_with_foundry_or_fallback
+import pytest
+
+from cy_scout.domain.matrix_type import classify_cicy_matrix
+from cy_scout.foundry.client import FoundryLocalClient, FoundryUnavailable
+from cy_scout.foundry.explainer import (
+    explain_outcome_with_foundry_or_fallback,
+    explain_with_foundry_or_fallback,
+)
 from cy_scout.models.predict import predict
+from cy_scout.schemas import (
+    HodgeDistributionItem,
+    HodgePrediction,
+    PredictionResult,
+    ValidationResult,
+)
+
+
+def _predicted_result() -> PredictionResult:
+    return PredictionResult(
+        valid=True,
+        validation=ValidationResult(
+            valid=True,
+            matrix_shape=(1, 1),
+            ambient_dimensions=[4],
+            num_polynomials=1,
+            complex_dimension=3,
+        ),
+        h11=HodgePrediction(
+            prediction=1,
+            confidence=1.0,
+            top_k=[HodgeDistributionItem(value=1, probability=1.0)],
+        ),
+        h21=HodgePrediction(
+            prediction=101,
+            confidence=0.996,
+            top_k=[HodgeDistributionItem(value=101, probability=0.996)],
+        ),
+        euler=-200,
+        uncertainty={},
+        explanation=None,
+    )
 
 
 def test_without_foundry_env_vars_uses_deterministic_fallback(monkeypatch, tmp_path: Path):
@@ -30,3 +70,132 @@ def test_foundry_fallback_does_not_crash(tmp_path: Path):
 
     assert isinstance(result.explanation, str)
     assert result.explanation
+
+
+def test_foundry_receives_only_bounded_evidence_and_reports_source(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.2, max_tokens=350):
+            captured["messages"] = messages
+            captured["temperature"] = temperature
+            captured["max_tokens"] = max_tokens
+            return (
+                "Deterministik sınıflandırma Quintic desenini gösteriyor. "
+                "ML modeli h11=1 ve h21=101 tahmin etti; Euler=-200. "
+                "Bu bir ML tahminidir ve matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr(
+        "cy_scout.foundry.explainer.FoundryLocalClient",
+        FakeClient,
+    )
+    outcome = explain_outcome_with_foundry_or_fallback(
+        _predicted_result(),
+        classify_cicy_matrix([[5]]),
+    )
+
+    assert outcome.source == "foundry_local"
+    assert "Quintic" in outcome.text
+    assert captured["temperature"] == 0.2
+    assert captured["max_tokens"] == 350
+    evidence = json.loads(captured["messages"][1]["content"])
+    assert set(evidence) == {
+        "contract_version",
+        "deterministic",
+        "ml_prediction",
+        "similarity_context",
+    }
+    assert evidence["deterministic"]["matrix_classification"]["pattern_id"] == (
+        "quintic"
+    )
+    assert "uncertainty" not in evidence
+    assert "landscape_position" not in captured["messages"][1]["content"]
+    assert "matrix" not in evidence
+    assert "configuration_matrix" not in evidence
+    assert "embedding" not in evidence
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        (
+            "Deterministik sınıflandırma Quintic desenini gösteriyor. "
+            "ML modeli h11=1 ve h21=101 tahmin etti; Euler=-200 ve ek değer 42. "
+            "Bu bir ML tahminidir ve matematiksel kanıt değildir."
+        ),
+        (
+            "Deterministik sınıflandırma Quintic desenini gösteriyor. "
+            "ML modeli h11=101 ve h21=1 tahmin etti; Euler=-200. "
+            "Bu bir ML tahminidir ve matematiksel kanıt değildir."
+        ),
+        (
+            "Deterministik sınıflandırma Quintic desenini gösteriyor. "
+            "ML modeli h11=1 ve h21=101 tahmin etti; Euler=-200. "
+            "Kaynak: https://example.com/invented. "
+            "Bu bir ML tahminidir ve matematiksel kanıt değildir."
+        ),
+    ],
+)
+def test_unsafe_foundry_output_is_rejected(monkeypatch, response):
+    class FakeClient:
+        def chat(self, messages, temperature=0.2, max_tokens=350):
+            return response
+
+    monkeypatch.setattr(
+        "cy_scout.foundry.explainer.FoundryLocalClient",
+        FakeClient,
+    )
+    outcome = explain_outcome_with_foundry_or_fallback(
+        _predicted_result(),
+        classify_cicy_matrix([[5]]),
+    )
+
+    assert outcome.source == "deterministic"
+    assert "42" not in outcome.text
+    assert "example.com" not in outcome.text
+    assert "h11=101 ve h21=1" not in outcome.text
+
+
+def test_invalid_matrix_never_calls_foundry(monkeypatch, tmp_path: Path):
+    def fail():
+        raise AssertionError("Foundry must not be called for invalid matrices")
+
+    monkeypatch.setattr(
+        "cy_scout.foundry.explainer.FoundryLocalClient",
+        fail,
+    )
+    result = predict(
+        [[1, 1], [1, 1]],
+        model_path=tmp_path / "missing.joblib",
+        index_path=None,
+    )
+
+    assert result.explanation_source == "deterministic"
+    assert "doğrulama kontrollerinden geçmedi" in result.explanation
+
+
+def test_prediction_records_private_fallback_source_and_matrix_type(
+    monkeypatch,
+    tmp_path: Path,
+):
+    monkeypatch.delenv("FOUNDRY_LOCAL_BASE_URL", raising=False)
+    monkeypatch.delenv("FOUNDRY_LOCAL_MODEL", raising=False)
+
+    result = predict(
+        [[5]],
+        model_path=tmp_path / "missing.joblib",
+        index_path=None,
+    )
+
+    assert result.explanation_source == "deterministic"
+    assert "Quintic" in result.explanation
+    assert "explanation_source" not in result.model_dump()
+
+
+def test_foundry_client_rejects_nonlocal_base_url():
+    with pytest.raises(FoundryUnavailable, match="loopback"):
+        FoundryLocalClient(
+            base_url="https://api.example.com",
+            model="example-model",
+        )

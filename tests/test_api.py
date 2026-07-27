@@ -53,3 +53,4 @@ def test_prediction_schema_does_not_expose_private_landscape_context():
     assert "landscape_familiarity" not in properties
     assert "landscape_catalog_match" not in properties
     assert "landscape_warning" not in properties
+    assert "explanation_source" not in properties

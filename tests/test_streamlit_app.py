@@ -72,6 +72,9 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert "similarity signal" in source
     assert 'key="cy-result-matrix-type"' in source
     assert "matrix_type_card_html(matrix_classification)" in source
+    assert "result.explanation_source" in source
+    assert "Explanation source · Foundry Local" in source
+    assert "Explanation source · Deterministic fallback" in source
     validation_index = source.index('key="cy-result-validation"')
     matrix_type_index = source.index('key="cy-result-matrix-type"')
     predictions_index = source.index('key="cy-result-predictions"')

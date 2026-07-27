@@ -330,3 +330,56 @@ def test_landscape_failure_preserves_successful_prediction(
     assert result.landscape_catalog_match is None
     assert result.landscape_warning is not None
     assert "broken landscape" in result.landscape_warning
+
+
+def test_requested_landscape_context_is_available_to_explanation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    path = tmp_path / "v4.zip"
+    path.write_bytes(b"synthetic")
+    output = _fake_output()
+    familiarity = schemas.LandscapeFamiliarity(
+        label="familiar",
+        nearest_distance=0.1,
+        p90_distance=1.0,
+        p99_distance=2.0,
+    )
+    captured = {}
+    monkeypatch.setattr(
+        "cy_scout.models.v4_inference.load_v4_inference_engine",
+        lambda received: SimpleNamespace(infer=lambda matrix, top_k: output),
+    )
+    monkeypatch.setattr(
+        "cy_scout.models.predict._build_landscape_context",
+        lambda *args, **kwargs: SimpleNamespace(
+            position=None,
+            neighbors=(),
+            familiarity=familiarity,
+            catalog_match=None,
+            warning=None,
+        ),
+    )
+
+    def explain(result, classification):
+        captured["familiarity"] = result.landscape_familiarity
+        captured["classification"] = classification
+        return SimpleNamespace(text="Yerel açıklama", source="deterministic")
+
+    monkeypatch.setattr(
+        "cy_scout.models.predict.explain_outcome_with_foundry_or_fallback",
+        explain,
+    )
+
+    result = predict(
+        [[5]],
+        model_path=path,
+        index_path=None,
+        include_explanation=True,
+        include_landscape_position=True,
+    )
+
+    assert captured["familiarity"] == familiarity
+    assert captured["classification"].pattern_id == "quintic"
+    assert result.explanation == "Yerel açıklama"
+    assert result.explanation_source == "deterministic"

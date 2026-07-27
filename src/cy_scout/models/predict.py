@@ -5,7 +5,11 @@ from pathlib import Path
 
 from cy_scout.config import DEFAULT_INDEX_PATH, DEFAULT_MODEL_PATH
 from cy_scout.domain.cicy import validate_cicy_matrix
-from cy_scout.foundry.explainer import explain_with_foundry_or_fallback
+from cy_scout.domain.matrix_type import (
+    MatrixTypeClassification,
+    classify_cicy_matrix,
+)
+from cy_scout.foundry.explainer import explain_outcome_with_foundry_or_fallback
 from cy_scout.landscape import (
     LandscapeFamiliarityError,
     LandscapeNeighborError,
@@ -65,6 +69,7 @@ def predict(
 ) -> PredictionResult:
     """Validate a matrix and predict Hodge numbers only when artifacts exist."""
     validation = validate_cicy_matrix(matrix)
+    classification = classify_cicy_matrix(matrix)
     if not validation.valid:
         result = PredictionResult(
             valid=False,
@@ -78,7 +83,7 @@ def predict(
             warnings=[],
         )
         if include_explanation:
-            result.explanation = explain_with_foundry_or_fallback(result)
+            _attach_explanation(result, classification)
         return result
 
     resolved_model_path = Path(model_path)
@@ -95,7 +100,7 @@ def predict(
             warnings=[COLAB_TRAINING_MESSAGE],
         )
         if include_explanation:
-            result.explanation = explain_with_foundry_or_fallback(result)
+            _attach_explanation(result, classification)
         return result
 
     inference: InferenceOutput | None = None
@@ -113,6 +118,7 @@ def predict(
                 exc,
                 "inference_dependency_error",
                 include_explanation,
+                classification,
             )
         except InferenceCompatibilityError as exc:
             return _inference_error_result(
@@ -120,6 +126,7 @@ def predict(
                 exc,
                 "inference_compatibility_error",
                 include_explanation,
+                classification,
             )
         except InferenceInputError as exc:
             return _inference_error_result(
@@ -127,6 +134,7 @@ def predict(
                 exc,
                 "inference_input_error",
                 include_explanation,
+                classification,
             )
         except InferenceNumericalError as exc:
             return _inference_error_result(
@@ -134,6 +142,7 @@ def predict(
                 exc,
                 "inference_numerical_error",
                 include_explanation,
+                classification,
             )
         h11 = _hodge_prediction(inference.h11)
         h21 = _hodge_prediction(inference.h21)
@@ -162,8 +171,6 @@ def predict(
         explanation=None,
         warnings=warnings,
     )
-    if include_explanation:
-        result.explanation = explain_with_foundry_or_fallback(result)
     if include_landscape_position:
         if inference is None:
             result._set_landscape_context(
@@ -183,6 +190,8 @@ def predict(
                 familiarity=context.familiarity,
                 catalog_match=context.catalog_match,
             )
+    if include_explanation:
+        _attach_explanation(result, classification)
     return result
 
 
@@ -264,6 +273,7 @@ def _inference_error_result(
     error: RuntimeError,
     status: str,
     include_explanation: bool,
+    classification: MatrixTypeClassification,
 ) -> PredictionResult:
     result = PredictionResult(
         valid=True,
@@ -277,5 +287,17 @@ def _inference_error_result(
         warnings=[str(error)],
     )
     if include_explanation:
-        result.explanation = explain_with_foundry_or_fallback(result)
+        _attach_explanation(result, classification)
     return result
+
+
+def _attach_explanation(
+    result: PredictionResult,
+    classification: MatrixTypeClassification,
+) -> None:
+    outcome = explain_outcome_with_foundry_or_fallback(
+        result,
+        classification,
+    )
+    result.explanation = outcome.text
+    result._set_explanation_source(outcome.source)

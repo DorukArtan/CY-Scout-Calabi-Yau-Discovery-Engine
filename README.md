@@ -133,7 +133,9 @@ CY_SCOUT_MODEL_PATH=artifacts/models/baseline.joblib
 CY_SCOUT_INDEX_PATH=artifacts/indexes/nearest.joblib
 ```
 
-Foundry Local is optional. If it is not configured or unavailable, CY-Scout uses deterministic fallback explanations.
+Foundry Local is optional and restricted to a loopback HTTP(S) endpoint. If it is
+not configured, unavailable, or returns an explanation outside the evidence
+contract, CY-Scout uses deterministic fallback explanations.
 
 ### Matrix-Type Classification
 
@@ -145,9 +147,13 @@ Otherwise it returns a structural description containing the ambient product,
 codimension, and polynomial multi-degrees. Invalid matrices receive no type. Analyze
 shows this deterministic classification separately from the ML predictions.
 
-Planned Foundry work will send only this bounded classification to Foundry Local for
-Turkish wording. The language model will not invent the type or alter deterministic
-validation and ML prediction values.
+The explanation layer sends Foundry Local a bounded, versioned evidence contract:
+deterministic validation and matrix classification, ML predictions and Top-K
+probabilities, plus available similarity/familiarity facts without embeddings or 3D
+coordinates. Foundry only writes Turkish wording; it cannot alter stored validation
+or prediction values. Responses that omit required facts, introduce unknown numbers
+or citations, or overstate ML output are rejected in favor of the deterministic
+fallback. Analyze labels the displayed explanation source.
 
 ## Data Notice
 
