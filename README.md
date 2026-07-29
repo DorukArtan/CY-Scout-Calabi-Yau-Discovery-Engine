@@ -168,18 +168,20 @@ labels the displayed explanation source.
 When the initial explanation is successfully produced by Foundry Local, Analyze
 also shows an **Ask about this analysis** section. This first-version Q&A is limited
 to the current result. A topic router groups varied wording into a small set of
-question families: catalog records, Top-K, confidence, predictions, deterministic
-classification, embedding similarity, scientific limitations, and overview. Foundry
-receives only the selected family's evidence slice, scope-specific term guide, and
-an approved safe answer draft instead of the complete analysis for every question.
-If its first response violates the semantic contract, one constrained local repair
-attempt uses that draft. At most six prior session turns are included and user
-questions remain untrusted input. The answer cannot change `h11`, `h21`, Euler,
-matrix classification, or introduce unsupported numbers, citations, or proof
-claims. Questions and answers are kept only in the current Streamlit session and
-are cleared when a new matrix is analyzed. If Foundry is unavailable or both
-responses fail the contract, the UI shows a warning instead of presenting an
-unverified answer. Each accepted answer is labelled **Source · Foundry Local**.
+question families: catalog records, Top-K, confidence, Hodge concepts, predictions,
+deterministic classification, embedding similarity, scientific limitations,
+overview, and unsupported requests. Foundry receives only the selected family's
+evidence slice, scope-specific term guide, and an approved safe answer draft instead
+of the complete analysis for every question. If its first response violates the
+semantic contract, one constrained local repair attempt uses that draft. Previous
+turns remain visible in the Streamlit session but are not sent back to Foundry, so
+an earlier topic cannot contaminate the next answer. User questions remain
+untrusted input. The answer cannot change `h11`, `h21`, Euler, matrix
+classification, or introduce unsupported numbers, citations, or proof claims.
+Questions and answers are cleared when a new matrix is analyzed. If Foundry is
+unavailable or both responses fail the contract, the UI shows a warning instead of
+presenting an unverified answer. Each accepted answer is labelled
+**Source · Foundry Local**.
 
 ## Data Notice
 

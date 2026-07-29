@@ -75,7 +75,7 @@ def _result() -> PredictionResult:
     return result
 
 
-def test_analysis_question_uses_only_bounded_evidence_and_safe_history(monkeypatch):
+def test_analysis_question_uses_bounded_evidence_without_history_leak(monkeypatch):
     captured = {}
 
     class FakeClient:
@@ -117,7 +117,8 @@ def test_analysis_question_uses_only_bounded_evidence_and_safe_history(monkeypat
     assert "do not summarize unrelated evidence" in system_prompt
     assert "exactly two Turkish sentences" in system_prompt
     assert "Top-K sonuçları ne anlama geliyor?" in user_prompt
-    assert "Bu sonuç kesin mi?" in user_prompt
+    assert "Bu sonuç kesin mi?" not in user_prompt
+    assert "verified_history" not in user_prompt
     assert "terim rehberinin tamamını özetleme" in user_prompt
     assert "bilimsel doğrulama yerine geçtiğini asla söyleme" in user_prompt
     assert "ODAKLANMIŞ YANIT KILAVUZU:" in user_prompt
@@ -207,15 +208,81 @@ def test_high_confidence_question_is_repaired_with_current_values(monkeypatch):
         ("CICY 7890 ne demek?", "catalog_record"),
         ("Top-K adayları neyi gösteriyor?", "top_k"),
         ("Modelin güveni neden yüksek?", "confidence"),
+        ("h21 nedir?", "hodge_concept"),
         ("h11 ve Euler tahmini nedir?", "prediction"),
         ("Bu matrisin türü nedir?", "classification"),
         ("Embedding familiarity ve uzaklık ne demek?", "similarity"),
         ("Bu sonuç matematiksel kanıt mı?", "limitations"),
         ("Bu analiz genel olarak ne söylüyor?", "overview"),
+        ("Bana başka bir matris önerir misin?", "unsupported"),
+        ("Bugünkü hava nasıl?", "unsupported"),
     ],
 )
 def test_question_router_uses_topic_families(question, expected_scope):
     assert _route_question(question) == expected_scope
+
+
+def test_h21_definition_is_isolated_from_prior_top_k_history(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            captured["messages"] = messages
+            return (
+                "h21, bir Calabi-Yau üç katlısında H^{2,1} Hodge uzayının "
+                "boyutudur ve kompleks yapı deformasyonlarıyla ilişkilidir; bu "
+                "analizde model h21=101 tahmin etti. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "h21 nedir?",
+        history=(
+            AnalysisQATurn(
+                question="Top-K ne anlama geliyor?",
+                answer=(
+                    "Top-K alternatif sınıf tahminlerini gösterir. "
+                    "Bu açıklama matematiksel kanıt değildir."
+                ),
+            ),
+        ),
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert "H^{2,1}" in outcome.answer
+    assert "kompleks yapı" in outcome.answer
+    assert "Top-K" not in outcome.answer
+    user_prompt = captured["messages"][1]["content"]
+    assert "Top-K ne anlama geliyor?" not in user_prompt
+    evidence = json.loads(user_prompt.split("ODAKLI KANIT JSON:\n", maxsplit=1)[1])
+    assert evidence["question_scope"] == "hodge_concept"
+    assert evidence["facts"]["current_ml_prediction"] == {"h21": 101}
+    assert "top_k" not in user_prompt
+
+
+def test_matrix_recommendation_is_safely_refused(monkeypatch):
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            return (
+                "Mevcut analiz kanıtı geçerli alternatif bir konfigürasyon matrisi "
+                "içermediği için başka bir matris güvenli biçimde önerilemez. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Bana başka bir matris önerir misin?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert "önerilemez" in outcome.answer
 
 
 def test_cicy_record_question_receives_only_the_matching_catalog_record(monkeypatch):
