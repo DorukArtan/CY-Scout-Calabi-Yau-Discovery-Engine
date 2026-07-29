@@ -6,7 +6,11 @@ import pytest
 
 from cy_scout.domain.matrix_type import classify_cicy_matrix
 from cy_scout.foundry.client import FoundryUnavailable
-from cy_scout.foundry.qa import AnalysisQATurn, ask_analysis_question
+from cy_scout.foundry.qa import (
+    AnalysisQATurn,
+    _route_question,
+    ask_analysis_question,
+)
 from cy_scout.schemas import (
     HodgeDistributionItem,
     HodgePrediction,
@@ -80,8 +84,9 @@ def test_analysis_question_uses_only_bounded_evidence_and_safe_history(monkeypat
             captured["temperature"] = temperature
             captured["max_tokens"] = max_tokens
             return (
-                "Top-K, h11=1 ve h21=101 tahminlerinin olasılık sıralamasını "
-                "gösterir. Bu açıklama matematiksel kanıt değildir."
+                "Top-K, modelin tahmin olasılığına göre sıraladığı en güçlü "
+                "alternatif sınıf tahminlerini gösterir. "
+                "Bu açıklama matematiksel kanıt değildir."
             )
 
     monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
@@ -115,22 +120,207 @@ def test_analysis_question_uses_only_bounded_evidence_and_safe_history(monkeypat
     assert "Bu sonuç kesin mi?" in user_prompt
     assert "terim rehberinin tamamını özetleme" in user_prompt
     assert "bilimsel doğrulama yerine geçtiğini asla söyleme" in user_prompt
-    assert "GÜVENLİ ANALİZ ÖZETİ:" in user_prompt
-    assert "GÜVENİLİR TERİM REHBERİ:" in user_prompt
+    assert "ODAKLANMIŞ YANIT KILAVUZU:" in user_prompt
+    assert "ONAYLI GÜVENLİ YANIT TASLAĞI:" in user_prompt
+    assert "KAPSAMA ÖZEL TERİM REHBERİ:" in user_prompt
     assert "Top-K, modelin tahmin olasılığına göre sıraladığı" in user_prompt
     assert "sıklık veya bilimsel önem ölçüsü değildir" in user_prompt
-    assert "KANIT JSON:\n" in user_prompt
-    evidence = json.loads(user_prompt.split("KANIT JSON:\n", maxsplit=1)[1])
-    assert evidence["deterministic"]["matrix_classification"]["pattern_id"] == "quintic"
-    assert evidence["similarity_context"]["nearest_cicy_records"][0]["cicy_id"] == (
-        "7890"
-    )
+    assert "ODAKLI KANIT JSON:\n" in user_prompt
+    evidence = json.loads(user_prompt.split("ODAKLI KANIT JSON:\n", maxsplit=1)[1])
+    assert evidence["question_scope"] == "top_k"
+    assert set(evidence["facts"]) == {"h11", "h21", "scientific_notice"}
+    assert evidence["facts"]["h11"]["prediction"] == 1
+    assert evidence["facts"]["h21"]["prediction"] == 101
+    assert "deterministic" not in evidence
+    assert "similarity_context" not in evidence
     assert "matrix" not in evidence
     assert "configuration_matrix" not in evidence
     assert "landscape_position" not in user_prompt
     assert "10.0" not in user_prompt
     assert "20.0" not in user_prompt
     assert "30.0" not in user_prompt
+
+
+def test_invalid_first_answer_is_repaired_from_the_approved_safe_draft(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            calls.append(messages)
+            if len(calls) == 1:
+                return "Top-K sonuçları en güçlü alternatif sınıflardır."
+            return (
+                "Top-K, modelin tahmin olasılığına göre sıraladığı en güçlü "
+                "alternatif sınıf tahminlerini gösterir; sıklık, bilimsel önem veya "
+                "doğruluk garantisi değildir. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Top-K sonuçları ne anlama geliyor?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert len(calls) == 2
+    assert "deterministic Turkish text copier" in calls[1][0]["content"]
+    assert calls[1][1]["content"] == outcome.answer
+
+
+def test_high_confidence_question_is_repaired_with_current_values(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            calls.append(messages)
+            if len(calls) == 1:
+                return (
+                    "Model güveni bir olasılık tahminidir. "
+                    "Bu açıklama matematiksel kanıt değildir."
+                )
+            return (
+                "Model h11=1 için %100.0, h21=101 için %99.6 olasılık tahmini "
+                "verdi; bu güven değerleri doğruluk garantisi değildir. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Modelin güveni neden yüksek?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert "h11=1" in outcome.answer
+    assert "h21=101" in outcome.answer
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("question", "expected_scope"),
+    [
+        ("CICY 7890 ne demek?", "catalog_record"),
+        ("Top-K adayları neyi gösteriyor?", "top_k"),
+        ("Modelin güveni neden yüksek?", "confidence"),
+        ("h11 ve Euler tahmini nedir?", "prediction"),
+        ("Bu matrisin türü nedir?", "classification"),
+        ("Embedding familiarity ve uzaklık ne demek?", "similarity"),
+        ("Bu sonuç matematiksel kanıt mı?", "limitations"),
+        ("Bu analiz genel olarak ne söylüyor?", "overview"),
+    ],
+)
+def test_question_router_uses_topic_families(question, expected_scope):
+    assert _route_question(question) == expected_scope
+
+
+def test_cicy_record_question_receives_only_the_matching_catalog_record(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            captured["messages"] = messages
+            return (
+                "CICY 7890, referans CICY kataloğundaki 7890 numaralı kayıt "
+                "kimliğidir ve bu analizde embedding uzayındaki yakın bir bilinen "
+                "kayıt olarak gösterilir; bu yakınlık matris kimliği veya "
+                "matematiksel eşdeğerlik değildir. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "CICY 7890 ne demek?",
+    )
+
+    assert outcome.source == "foundry_local"
+    user_prompt = captured["messages"][1]["content"]
+    evidence = json.loads(user_prompt.split("ODAKLI KANIT JSON:\n", maxsplit=1)[1])
+    assert evidence["question_scope"] == "catalog_record"
+    assert evidence["facts"]["catalog_role"] == "reference_catalog_record_identifier"
+    assert evidence["facts"]["records"] == [
+        {
+            "cicy_id": "7890",
+            "embedding_distance": 0.000004,
+            "euler": -200,
+            "h11": 1,
+            "h21": 101,
+        }
+    ]
+    assert "ml_prediction" not in evidence
+    assert "matrix_classification" not in evidence
+    assert "Top-K" not in user_prompt.split(
+        "KAPSAMA ÖZEL TERİM REHBERİ:\n",
+        maxsplit=1,
+    )[1].split("\n\n", maxsplit=1)[0]
+
+
+def test_catalog_definition_rejects_prediction_conflation(monkeypatch):
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            return (
+                "CICY 7890, deterministik yapısal sınıflandırmada Top-K 1 ve 101 "
+                "olarak tahmin edildi. Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "CICY 7890 ne demek?",
+    )
+
+    assert outcome.source == "unavailable"
+    assert outcome.answer is None
+    assert outcome.error
+
+
+def test_corrupted_familiarity_definition_is_rejected(monkeypatch):
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            return (
+                "Embedding familiarity, bilinen CICY embeddemantlarına uzaklığa "
+                "dayalı sezgisel benzerlik sinyalidir. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Embedding familiarity neyi gösteriyor?",
+    )
+
+    assert outcome.source == "unavailable"
+    assert outcome.answer is None
+    assert outcome.error
+
+
+def test_instruction_echo_is_rejected_for_structural_classification(monkeypatch):
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            return (
+                "Bu matrisin türü yalnızca deterministik doğrulama ve matris "
+                "sınıflandırmasını açıkla. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[3, 0, 1], [0, 3, 1]]),
+        "Bu matrisin türü nedir?",
+    )
+
+    assert outcome.source == "unavailable"
+    assert outcome.answer is None
+    assert outcome.error
 
 
 @pytest.mark.parametrize(
