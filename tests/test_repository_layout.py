@@ -10,6 +10,7 @@ LEGAL_FILES = {
     "CITATION.cff",
     "MODEL_LICENSE.md",
     "DATA_LICENSE.md",
+    "MODEL_RELEASE.md",
 }
 
 
@@ -42,3 +43,10 @@ def test_citation_identifies_project_and_primary_author():
     assert 'given-names: "Mehmet Doruk"' in citation
     assert 'family-names: "Artan"' in citation
     assert "doi:" not in citation.lower()
+
+
+def test_quick_start_scripts_are_executable():
+    for script_name in ("setup.sh", "run.sh"):
+        script = ROOT / script_name
+        assert script.is_file()
+        assert script.stat().st_mode & 0o111

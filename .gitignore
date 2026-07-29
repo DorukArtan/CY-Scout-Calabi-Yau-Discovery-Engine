@@ -1,5 +1,7 @@
 .DS_Store
 .env
+.env.*
+!.env.example
 .venv/
 .venv-inference/
 venv/
@@ -20,3 +22,4 @@ artifacts/reports/*
 !artifacts/indexes/.gitkeep
 .superpowers/
 /data/
+.foundry/

@@ -32,16 +32,29 @@ Deterministic validation is separate from ML prediction.
 
 ## Setup
 
-Base installation, including the PyTorch-free landscape:
+### Quick start
 
 ```bash
-pip install -e ".[dev,notebook]"
+git clone https://github.com/DorukArtan/CY-Scout-Calabi-Yau-Discovery-Engine.git
+cd CY-Scout-Calabi-Yau-Discovery-Engine
+./run.sh
 ```
 
-To activate live predictions from the trained V4 ZIP:
+On its first run, `run.sh` creates `.venv`, installs CY-Scout with its inference
+dependencies, downloads the official V4 model from the GitHub Release, verifies its
+SHA-256 checksum, and starts Streamlit. Later runs reuse the verified local setup.
+Python 3.11 or newer is required.
+
+To prepare the project without launching Streamlit:
 
 ```bash
-pip install -e ".[inference]"
+./setup.sh
+```
+
+For development and notebook dependencies:
+
+```bash
+.venv/bin/python -m pip install -e ".[dev,notebook,inference]"
 ```
 
 ## Tests
@@ -55,12 +68,14 @@ pytest
 ```bash
 cy-scout validate --matrix "[[3,0,1],[0,3,1]]"
 cy-scout predict --matrix "[[3,0,1],[0,3,1]]"
+cy-scout setup
 cy-scout train-info
 ```
 
-Place `cy_scout_model_bundle_v4.zip` at
-`artifacts/models/cy_scout_model_bundle_v4.zip`. Missing or incompatible artifacts
-return a structured warning instead of silently using another model.
+`cy-scout setup` downloads the official V4 release to
+`artifacts/models/cy_scout_model_bundle_v4.zip` and verifies its pinned checksum.
+Missing or incompatible artifacts return a structured warning instead of silently
+using another model.
 
 ## API
 
@@ -81,12 +96,11 @@ streamlit run src/cy_scout/app/streamlit_app.py
 
 ### V4 CICY Landscape
 
-Place the Colab export at `artifacts/models/cy_scout_model_bundle_v4.zip`, then launch
-the same Streamlit entry point:
+The quick-start flow installs the V4 model automatically. To launch Streamlit
+manually from an already prepared checkout:
 
 ```bash
-CY_SCOUT_V4_LANDSCAPE_PATH=artifacts/models/cy_scout_model_bundle_v4.zip \
-  streamlit run src/cy_scout/app/streamlit_app.py
+.venv/bin/streamlit run src/cy_scout/app/streamlit_app.py
 ```
 
 Open **CICY Landscape** from the Streamlit sidebar. The page validates the V4 ZIP and
@@ -129,8 +143,8 @@ Copy `.env.example` to `.env` and configure:
 ```dotenv
 FOUNDRY_LOCAL_BASE_URL=
 FOUNDRY_LOCAL_MODEL=
-CY_SCOUT_MODEL_PATH=artifacts/models/baseline.joblib
-CY_SCOUT_INDEX_PATH=artifacts/indexes/nearest.joblib
+CY_SCOUT_V4_MODEL_PATH=artifacts/models/cy_scout_model_bundle_v4.zip
+CY_SCOUT_V4_LANDSCAPE_PATH=artifacts/models/cy_scout_model_bundle_v4.zip
 ```
 
 Foundry Local is optional and restricted to a loopback HTTP(S) endpoint. If it is
@@ -190,6 +204,11 @@ synthetic test fixture under `tests/fixtures/`; it is not scientifically meaning
 Apache-2.0 does not relicense external scientific data. See
 [`DATA_LICENSE.md`](DATA_LICENSE.md) for the data boundary and
 [`MODEL_LICENSE.md`](MODEL_LICENSE.md) for the scope of CY-Scout model artifacts.
+
+The separately published V4 Release artifact contains model weights and the derived
+reference material required by the 3D catalog experience. Its source boundary,
+attribution, checksum, and scientific limitations are documented in
+[`MODEL_RELEASE.md`](MODEL_RELEASE.md).
 
 ## Author and Citation
 
