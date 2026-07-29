@@ -75,6 +75,19 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert "result.explanation_source" in source
     assert "Explanation source · Foundry Local" in source
     assert "Explanation source · Deterministic fallback" in source
+    assert "ask_analysis_question" in source
+    assert "AnalysisQATurn" in source
+    assert "st.session_state" in source
+    assert 'ANALYSIS_RESULT_KEY = "cy_analysis_result"' in source
+    assert 'ANALYSIS_CLASSIFICATION_KEY = "cy_analysis_classification"' in source
+    assert 'ANALYSIS_QA_HISTORY_KEY = "cy_analysis_qa_history"' in source
+    assert 'result.explanation_source == "foundry_local"' in source
+    assert 'key="cy-analysis-qa"' in source
+    assert 'st.form("cy-analysis-question-form"' in source
+    assert 'st.chat_message("user")' in source
+    assert 'st.chat_message("assistant")' in source
+    assert "Source · Foundry Local" in source
+    assert "Ask about this analysis" in source
     validation_index = source.index('key="cy-result-validation"')
     matrix_type_index = source.index('key="cy-result-matrix-type"')
     predictions_index = source.index('key="cy-result-predictions"')

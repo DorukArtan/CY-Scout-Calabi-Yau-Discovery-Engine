@@ -21,15 +21,93 @@ from cy_scout.domain.matrix_type import (
     MatrixTypeClassification,
     classify_cicy_matrix,
 )
+from cy_scout.foundry.qa import (
+    MAX_QUESTION_LENGTH,
+    AnalysisQATurn,
+    ask_analysis_question,
+)
 from cy_scout.landscape import build_catalog_frame, load_v4_landscape_bundle
 from cy_scout.models.predict import predict
 from cy_scout.schemas import PredictionResult
+
+ANALYSIS_RESULT_KEY = "cy_analysis_result"
+ANALYSIS_CLASSIFICATION_KEY = "cy_analysis_classification"
+ANALYSIS_QA_HISTORY_KEY = "cy_analysis_qa_history"
+MAX_STORED_QA_TURNS = 12
 
 
 @st.cache_resource(show_spinner="3B CICY kataloğu hazırlanıyor…")
 def _load_prediction_catalog(path: str, mtime_ns: int, size: int) -> pd.DataFrame:
     del mtime_ns, size
     return build_catalog_frame(load_v4_landscape_bundle(path))
+
+
+def _render_analysis_qa(
+    result: PredictionResult,
+    classification: MatrixTypeClassification | None,
+) -> None:
+    with st.container(key="cy-analysis-qa"):
+        st.html(result_header_html("Ask about this analysis", "07"))
+        st.caption(
+            "Questions are answered only from this analysis's verified evidence. "
+            "Foundry Local cannot change predictions or provide mathematical proof."
+        )
+        history: list[AnalysisQATurn] = st.session_state.setdefault(
+            ANALYSIS_QA_HISTORY_KEY,
+            [],
+        )
+        for turn in history:
+            with st.chat_message("user"):
+                st.write(turn.question)
+            with st.chat_message("assistant"):
+                st.write(turn.answer)
+                st.caption("Source · Foundry Local")
+
+        with st.form("cy-analysis-question-form", clear_on_submit=True):
+            question = st.text_input(
+                "Question about this analysis",
+                max_chars=MAX_QUESTION_LENGTH,
+                placeholder="Örn. Top-K sonuçları ne anlama geliyor?",
+            )
+            submitted = st.form_submit_button(
+                "Ask Foundry Local",
+                width="stretch",
+            )
+        if submitted:
+            try:
+                with st.spinner("Foundry Local analiz kanıtını inceliyor…"):
+                    outcome = ask_analysis_question(
+                        result,
+                        classification,
+                        question,
+                        history=history,
+                    )
+            except ValueError as exc:
+                st.warning(str(exc))
+            else:
+                if outcome.answer is None:
+                    st.warning(
+                        outcome.error
+                        or "Foundry Local güvenli bir yanıt üretemedi."
+                    )
+                else:
+                    history.append(
+                        AnalysisQATurn(
+                            question=question.strip(),
+                            answer=outcome.answer,
+                        )
+                    )
+                    st.session_state[ANALYSIS_QA_HISTORY_KEY] = history[
+                        -MAX_STORED_QA_TURNS:
+                    ]
+                    st.rerun()
+
+        if history and st.button(
+            "Clear questions",
+            key="cy-clear-analysis-questions",
+        ):
+            st.session_state[ANALYSIS_QA_HISTORY_KEY] = []
+            st.rerun()
 
 
 st.set_page_config(page_title="CY-Scout", layout="wide")
@@ -41,8 +119,10 @@ with st.container(key="cy-prediction-shell"):
         "Configuration-matrix validation and model-assisted Hodge number exploration."
     )
 
-result: PredictionResult | None = None
-matrix_classification: MatrixTypeClassification | None = None
+result: PredictionResult | None = st.session_state.get(ANALYSIS_RESULT_KEY)
+matrix_classification: MatrixTypeClassification | None = st.session_state.get(
+    ANALYSIS_CLASSIFICATION_KEY
+)
 with st.container(key="cy-input-workspace"):
     st.html(result_header_html("Configuration matrix", "INPUT"))
     matrix_text = st.text_area(
@@ -62,6 +142,11 @@ with st.container(key="cy-input-workspace"):
         )
 
     if st.button("Analyze", type="primary", width="stretch"):
+        result = None
+        matrix_classification = None
+        st.session_state[ANALYSIS_RESULT_KEY] = None
+        st.session_state[ANALYSIS_CLASSIFICATION_KEY] = None
+        st.session_state[ANALYSIS_QA_HISTORY_KEY] = []
         with st.status("Geometry is being analyzed…", expanded=False) as status:
             try:
                 matrix = parse_matrix_text(matrix_text)
@@ -76,6 +161,10 @@ with st.container(key="cy-input-workspace"):
                 status.update(label="Analysis could not be completed.", state="error")
                 st.error(str(exc))
             else:
+                st.session_state[ANALYSIS_RESULT_KEY] = result
+                st.session_state[ANALYSIS_CLASSIFICATION_KEY] = (
+                    matrix_classification
+                )
                 status.update(label="Analysis is ready.", state="complete")
 
 if result is not None:
@@ -306,6 +395,9 @@ if result is not None:
                         )
                     )
                 st.write(result.explanation)
+
+        if result.explanation_source == "foundry_local":
+            _render_analysis_qa(result, matrix_classification)
 
         if result.warnings:
             for warning in result.warnings:

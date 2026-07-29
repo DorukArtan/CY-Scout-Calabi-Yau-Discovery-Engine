@@ -165,6 +165,17 @@ Responses that omit required facts, introduce unknown numbers or citations, or
 overstate ML output are rejected in favor of the deterministic fallback. Analyze
 labels the displayed explanation source.
 
+When the initial explanation is successfully produced by Foundry Local, Analyze
+also shows an **Ask about this analysis** section. This first-version Q&A is limited
+to the current result: it receives the same bounded evidence contract, a trusted
+term guide, and at most six prior session turns; user questions remain untrusted
+input. It cannot change `h11`, `h21`, Euler, matrix classification, or introduce
+unsupported numbers, citations, or proof claims. Questions and answers are kept
+only in the current Streamlit session and are cleared when a new matrix is
+analyzed. If Foundry is unavailable or its response fails the contract, the UI
+shows a warning instead of presenting an unverified answer. Each accepted answer
+is labelled **Source · Foundry Local**.
+
 ## Data Notice
 
 Real scientific data is not stored in this repository. The only bundled CSV is the
