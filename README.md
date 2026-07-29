@@ -2,6 +2,68 @@
 
 CY-Scout is a local research-oriented Python MVP for analyzing CICY-style Calabi-Yau configuration matrices. This first phase is a working foundation, not a final scientific model.
 
+<p align="center">
+  <img
+    src="docs/screenshots/landscape-overview.png"
+    alt="CY-Scout interactive 3D PCA landscape with the user matrix and nearest CICY records highlighted"
+    width="100%"
+  >
+</p>
+
+<p align="center">
+  <em>Interactive 3D PCA projection of 7,868 CICY reference records, with the analyzed matrix and nearest records highlighted.</em>
+</p>
+
+## Interface Preview
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Matrix analysis</strong><br><br>
+      Enter a CICY-style configuration, control Top-K and neighbor count, and run the local analysis.
+      <br><br>
+      <img src="docs/screenshots/analysis-input.png" alt="CY-Scout matrix analysis input">
+    </td>
+    <td width="50%" valign="top">
+      <strong>Predictions and uncertainty</strong><br><br>
+      Review deterministic structure, ensemble predictions, confidence bars, and ranked alternatives.
+      <br><br>
+      <img src="docs/screenshots/predictions-and-top-k.png" alt="CY-Scout Hodge predictions and Top-K candidates">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Interactive record inspection</strong><br><br>
+      Rotate and inspect the landscape while reading known CICY metadata through Plotly hover details.
+      <br><br>
+      <img src="docs/screenshots/landscape-record-hover.png" alt="CICY landscape record hover details">
+    </td>
+    <td width="50%" valign="top">
+      <strong>User and neighbor focus</strong><br><br>
+      Distinguish the user matrix, nearest records, and a near-exact embedding match in the same view.
+      <br><br>
+      <img src="docs/screenshots/landscape-neighbor-focus.png" alt="CICY landscape focused on the user matrix and nearest records">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Grounded local explanation</strong><br><br>
+      Present verified analysis evidence through Foundry Local without allowing it to alter predictions.
+      <br><br>
+      <img src="docs/screenshots/foundry-explanation.png" alt="Foundry Local grounded CY-Scout explanation">
+    </td>
+    <td width="50%" valign="top">
+      <strong>Ask about the current analysis</strong><br><br>
+      Ask bounded follow-up questions using only the evidence produced for the current matrix.
+      <br><br>
+      <img src="docs/screenshots/foundry-analysis-qa.png" alt="Foundry Local analysis question and answer">
+    </td>
+  </tr>
+</table>
+
+> Screenshots show one example analysis. Model outputs and embedding similarities are
+> empirical signals, not mathematical proofs.
+
 ## What This MVP Does
 
 - Validates CICY-style matrix inputs deterministically.
