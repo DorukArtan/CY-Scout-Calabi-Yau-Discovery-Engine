@@ -153,11 +153,11 @@ contract, CY-Scout uses deterministic fallback explanations.
 
 Use the service root from `foundry service status` without `/openai/status` and the
 exact loaded model ID from `foundry service ps`, including its version suffix when
-shown. For example:
+shown. Replace both placeholders with the values reported on the local machine:
 
 ```dotenv
-FOUNDRY_LOCAL_BASE_URL=http://127.0.0.1:50463
-FOUNDRY_LOCAL_MODEL=Phi-4-mini-instruct-generic-gpu:5
+FOUNDRY_LOCAL_BASE_URL=http://127.0.0.1:<YOUR_PORT>
+FOUNDRY_LOCAL_MODEL=<YOUR_LOADED_MODEL_ID>
 ```
 
 ### Matrix-Type Classification
