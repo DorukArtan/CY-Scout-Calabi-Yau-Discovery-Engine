@@ -131,4 +131,5 @@ def test_deterministic_explanation_includes_type_top_k_and_familiarity():
     assert "h21 Top-K" in explanation
     assert "familiar" in explanation
     assert "7890" in explanation
+    assert "192B" not in explanation
     assert "matematiksel kanıt değildir" in explanation

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from cy_scout.domain.matrix_type import classify_cicy_matrix
+from cy_scout.explain.deterministic import build_deterministic_explanation
 from cy_scout.foundry.client import FoundryLocalClient, FoundryUnavailable
 from cy_scout.foundry.explainer import (
     explain_outcome_with_foundry_or_fallback,
@@ -13,6 +14,9 @@ from cy_scout.models.predict import predict
 from cy_scout.schemas import (
     HodgeDistributionItem,
     HodgePrediction,
+    LandscapeFamiliarity,
+    LandscapeNeighbor,
+    LandscapePosition,
     PredictionResult,
     ValidationResult,
 )
@@ -97,9 +101,18 @@ def test_foundry_receives_only_bounded_evidence_and_reports_source(monkeypatch):
 
     assert outcome.source == "foundry_local"
     assert "Quintic" in outcome.text
-    assert captured["temperature"] == 0.2
+    assert captured["temperature"] == 0.0
     assert captured["max_tokens"] == 350
-    evidence = json.loads(captured["messages"][1]["content"])
+    system_prompt = captured["messages"][0]["content"]
+    user_prompt = captured["messages"][1]["content"]
+    assert "constrained formatter" in system_prompt
+    assert "If uncertain, copy the safe draft verbatim." in system_prompt
+    assert "GÜVENLİ TASLAK:" in user_prompt
+    assert "'h11=1'" in user_prompt
+    assert "'h21=101'" in user_prompt
+    assert "'Euler=-200'" in user_prompt
+    assert "KANIT JSON:\n" in user_prompt
+    evidence = json.loads(user_prompt.split("KANIT JSON:\n", maxsplit=1)[1])
     assert set(evidence) == {
         "contract_version",
         "deterministic",
@@ -135,6 +148,11 @@ def test_foundry_receives_only_bounded_evidence_and_reports_source(monkeypatch):
             "Kaynak: https://example.com/invented. "
             "Bu bir ML tahminidir ve matematiksel kanıt değildir."
         ),
+        (
+            "Deterministik sınıflandırma Quintic matematiksel bir kanıttır. "
+            "ML modeli h11=1 ve h21=101 tahmin etti; Euler=-200. "
+            "Bu bir ML tahminidir ve matematiksel kanıt değildir."
+        ),
     ],
 )
 def test_unsafe_foundry_output_is_rejected(monkeypatch, response):
@@ -155,6 +173,44 @@ def test_unsafe_foundry_output_is_rejected(monkeypatch, response):
     assert "42" not in outcome.text
     assert "example.com" not in outcome.text
     assert "h11=101 ve h21=1" not in outcome.text
+
+
+def test_safe_draft_with_landscape_numbers_is_accepted(monkeypatch):
+    result = _predicted_result()
+    result._set_landscape_context(
+        LandscapePosition(1.0, 2.0, 3.0),
+        neighbors=(
+            LandscapeNeighbor(
+                cicy_id="7890",
+                h11=1,
+                h21=101,
+                euler=-200,
+                distance=0.000004,
+                position=LandscapePosition(4.0, 5.0, 6.0),
+            ),
+        ),
+        familiarity=LandscapeFamiliarity(
+            label="familiar",
+            nearest_distance=0.000004,
+            p90_distance=7.185414,
+            p99_distance=12.636801,
+        ),
+    )
+    classification = classify_cicy_matrix([[5]])
+    safe_draft = build_deterministic_explanation(result, classification)
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.2, max_tokens=350):
+            return safe_draft
+
+    monkeypatch.setattr(
+        "cy_scout.foundry.explainer.FoundryLocalClient",
+        FakeClient,
+    )
+    outcome = explain_outcome_with_foundry_or_fallback(result, classification)
+
+    assert outcome.source == "foundry_local"
+    assert outcome.text == safe_draft
 
 
 def test_invalid_matrix_never_calls_foundry(monkeypatch, tmp_path: Path):

@@ -41,30 +41,13 @@ def explain_outcome_with_foundry_or_fallback(
     try:
         client = FoundryLocalClient()
         response = client.chat(
-            [
-                {
-                    "role": "system",
-                    "content": (
-                        "Yalnızca verilen JSON kanıtını kullanarak kısa Türkçe bir "
-                        "açıklama yaz. Deterministik sınıflandırma ile ML tahminini "
-                        "açıkça ayır. Tür, h11, h21, Euler, güven, Top-K, familiarity "
-                        "ve komşu değerlerini değiştirme veya yenisini üretme. JSON'da "
-                        "olmayan sayı, atıf, URL, geometrik özellik ya da bilimsel sonuç "
-                        "ekleme. ML çıktısının matematiksel kanıt olmadığını açıkça söyle. "
-                        "Tek paragraf düz metin döndür; Markdown kullanma."
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": json.dumps(
-                        evidence,
-                        ensure_ascii=False,
-                        sort_keys=True,
-                        separators=(",", ":"),
-                    ),
-                },
-            ],
-            temperature=0.2,
+            _build_foundry_messages(
+                result,
+                classification,
+                evidence,
+                fallback,
+            ),
+            temperature=0.0,
             max_tokens=350,
         )
         _validate_foundry_response(response, result, classification, evidence)
@@ -92,6 +75,7 @@ def _validate_foundry_response(
         phrase in lowered
         for phrase in (
             "matematiksel kanıttır",
+            "matematiksel bir kanıttır",
             "kesin olarak kanıtlar",
             "ispatlanmıştır",
             "bilimsel olarak kanıtlanmıştır",
@@ -149,6 +133,65 @@ def _validate_foundry_response(
         raise FoundryUnavailable("Foundry explanation introduced an unknown number.")
 
 
+def _build_foundry_messages(
+    result: PredictionResult,
+    classification: MatrixTypeClassification | None,
+    evidence: dict[str, object],
+    safe_draft: str,
+) -> list[dict[str, str]]:
+    required_fragments = [
+        f"h11={result.h11.prediction}",
+        f"h21={result.h21.prediction}",
+        f"Euler={result.euler}",
+    ]
+    if (
+        classification is not None
+        and classification.kind == "named_pattern"
+        and classification.display_name is not None
+    ):
+        required_fragments.insert(0, classification.display_name)
+    elif classification is not None and classification.kind == "structural":
+        required_fragments.insert(0, "yapısal")
+    required_text = ", ".join(f"'{fragment}'" for fragment in required_fragments)
+    disclaimer = (
+        "Bu bir ML tahminidir; matematiksel kanıt değildir ve bilimsel "
+        "doğrulama yerine geçmez."
+    )
+    evidence_json = json.dumps(
+        evidence,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return [
+        {
+            "role": "system",
+            "content": (
+                "You are a constrained formatter for CY-Scout. Follow the user's "
+                "formatting instructions exactly. Use only the supplied safe draft "
+                "and evidence. Never add, change, infer, or swap facts, numbers, "
+                "citations, or scientific claims. Never describe deterministic "
+                "classification or an ML prediction as mathematical proof. Return "
+                "only the requested Turkish paragraph. If uncertain, copy the safe "
+                "draft verbatim."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                "Aşağıdaki güvenli taslağı, anlamını ve sayısal değerlerini "
+                "değiştirmeden tek ve kısa bir Türkçe paragraf olarak yaz. Görevden, "
+                "JSON'dan veya metinden bahsetme. Markdown kullanma. Yanıt şu "
+                f"parçaların tamamını aynen içermeli: {required_text}. Yanıtı aynen "
+                f"şu cümleyle bitir: '{disclaimer}' Deterministik sınıflandırmayı da "
+                "ML çıktısını da kanıt olarak adlandırma.\n\n"
+                f"GÜVENLİ TASLAK:\n{safe_draft}\n\n"
+                f"KANIT JSON:\n{evidence_json}"
+            ),
+        },
+    ]
+
+
 def _has_assignment(text: str, target: str, value: int) -> bool:
     return bool(
         re.search(
@@ -179,10 +222,22 @@ def _allowed_number_tokens(value: object) -> set[str]:
         if isinstance(item, float):
             tokens.add(str(item))
             tokens.add(f"{item:.2f}")
+            tokens.add(f"{item:.6f}")
             tokens.add(f"{item * 100.0:.1f}")
             return
+        if isinstance(item, str):
+            if re.fullmatch(r"-?\d+(?:\.\d+)?", item):
+                tokens.add(item)
+            return
         if isinstance(item, dict):
-            for nested in item.values():
+            for key, nested in item.items():
+                tokens.update(
+                    re.findall(
+                        r"(?:^|_)p(\d+)(?:_|$)",
+                        str(key),
+                        flags=re.IGNORECASE,
+                    )
+                )
                 visit(nested)
             return
         if isinstance(item, (list, tuple)):

@@ -137,6 +137,15 @@ Foundry Local is optional and restricted to a loopback HTTP(S) endpoint. If it i
 not configured, unavailable, or returns an explanation outside the evidence
 contract, CY-Scout uses deterministic fallback explanations.
 
+Use the service root from `foundry service status` without `/openai/status` and the
+exact loaded model ID from `foundry service ps`, including its version suffix when
+shown. For example:
+
+```dotenv
+FOUNDRY_LOCAL_BASE_URL=http://127.0.0.1:50463
+FOUNDRY_LOCAL_MODEL=Phi-4-mini-instruct-generic-gpu:5
+```
+
 ### Matrix-Type Classification
 
 The deterministic domain layer now canonicalizes equivalent row and column
@@ -150,10 +159,11 @@ shows this deterministic classification separately from the ML predictions.
 The explanation layer sends Foundry Local a bounded, versioned evidence contract:
 deterministic validation and matrix classification, ML predictions and Top-K
 probabilities, plus available similarity/familiarity facts without embeddings or 3D
-coordinates. Foundry only writes Turkish wording; it cannot alter stored validation
-or prediction values. Responses that omit required facts, introduce unknown numbers
-or citations, or overstate ML output are rejected in favor of the deterministic
-fallback. Analyze labels the displayed explanation source.
+coordinates. A deterministic safe draft and explicit required fragments constrain
+the Turkish rendering. Foundry cannot alter stored validation or prediction values.
+Responses that omit required facts, introduce unknown numbers or citations, or
+overstate ML output are rejected in favor of the deterministic fallback. Analyze
+labels the displayed explanation source.
 
 ## Data Notice
 

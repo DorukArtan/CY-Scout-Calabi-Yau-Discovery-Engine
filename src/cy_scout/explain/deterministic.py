@@ -89,7 +89,7 @@ def _familiarity_text(result: PredictionResult) -> str:
     if familiarity is None:
         return ""
     return (
-        f" Embedding familiarity durumu {familiarity.label}; en yakın 192B uzaklık "
+        f" Embedding familiarity durumu {familiarity.label}; en yakın embedding uzaklığı "
         f"{familiarity.nearest_distance:.6f}, p90 {familiarity.p90_distance:.6f} "
         f"ve p99 {familiarity.p99_distance:.6f}. Bu, model aşinalığına ilişkin "
         "sezgisel bir sinyaldir; matematiksel geçerlilik değildir."
