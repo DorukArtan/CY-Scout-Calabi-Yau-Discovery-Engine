@@ -288,46 +288,11 @@ if result is not None:
                         st.warning(f"3B landscape could not be rendered: {exc}")
 
                     familiarity = result.landscape_familiarity
-                    if familiarity is not None:
-                        familiarity_label, familiarity_tone = {
-                            "familiar": ("Familiar", "positive"),
-                            "edge": ("Edge of familiar range", "warning"),
-                            "outside": ("Outside familiar range", "danger"),
-                        }[familiarity.label]
-                        st.html(
-                            status_pill_html(
-                                f"Embedding familiarity · {familiarity_label}",
-                                tone=familiarity_tone,
-                            )
-                        )
-                        st.caption(
-                            f"Nearest 192D distance: "
-                            f"{familiarity.nearest_distance:.6f} · "
-                            f"p90: {familiarity.p90_distance:.6f} · "
-                            f"p99: {familiarity.p99_distance:.6f}. "
-                            "This is a heuristic model-familiarity signal, "
-                            "not mathematical validity."
-                        )
-                        if familiarity.label == "outside":
-                            st.warning(
-                                "This matrix lies beyond the p99 reference-distance "
-                                "threshold, so its ML prediction should be treated "
-                                "with additional caution."
-                            )
-
-                    catalog_match = result.landscape_catalog_match
-                    if catalog_match is not None:
-                        st.html(
-                            status_pill_html(
-                                "Near-exact catalog embedding match · "
-                                f"CICY {catalog_match.cicy_id}",
-                                tone="positive",
-                            )
-                        )
-                        st.caption(
-                            f"Embedding distance: {catalog_match.distance:.6f}. "
-                            "This float32-scale embedding match does not establish "
-                            "configuration-matrix identity or mathematical equivalence."
+                    if familiarity is not None and familiarity.label == "outside":
+                        st.warning(
+                            "This matrix lies beyond the p99 reference-distance "
+                            "threshold, so its ML prediction should be treated "
+                            "with additional caution."
                         )
 
                     if result.landscape_neighbors:

@@ -46,27 +46,18 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert "query_neighbors=result.landscape_neighbors" in source
     assert "query_familiarity=result.landscape_familiarity" in source
     assert "query_catalog_match=result.landscape_catalog_match" in source
-    assert "result.landscape_familiarity" in source
-    assert '"familiar": ("Familiar", "positive")' in source
-    assert '"edge": ("Edge of familiar range", "warning")' in source
-    assert '"outside": ("Outside familiar range", "danger")' in source
-    assert "Nearest 192D distance" in source
-    assert "not mathematical validity" in source
-    assert "result.landscape_catalog_match" in source
-    assert "Near-exact catalog embedding match" in source
-    assert "does not establish" in source
+    assert "familiarity.label == \"outside\"" in source
+    assert "p99 reference-distance " in source
+    assert "additional caution." in source
+    assert "Embedding familiarity ·" not in source
+    assert "Near-exact catalog embedding match" not in source
+    assert "Nearest 192D distance" not in source
     assert 'result_header_html("Nearest CICY records")' in source
     plot_index = source.index("st.plotly_chart(")
-    familiarity_index = source.index(
-        'f"Embedding familiarity · {familiarity_label}"'
-    )
-    catalog_match_index = source.index(
-        '"Near-exact catalog embedding match · "'
-    )
     neighbor_table_index = source.index(
         'result_header_html("Nearest CICY records")'
     )
-    assert plot_index < familiarity_index < catalog_match_index < neighbor_table_index
+    assert plot_index < neighbor_table_index
     assert '"Embedding distance": neighbor.distance' in source
     assert "192-dimensional" in source
     assert "similarity signal" in source
