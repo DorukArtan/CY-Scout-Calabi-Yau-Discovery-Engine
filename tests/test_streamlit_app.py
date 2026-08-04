@@ -79,6 +79,7 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert 'st.chat_message("assistant")' in source
     assert "Source · Foundry Local" in source
     assert "Ask about this analysis" in source
+    assert "açıklamalar bilgilendirme amaçlıdır" in source
     validation_index = source.index('key="cy-result-validation"')
     matrix_type_index = source.index('key="cy-result-matrix-type"')
     predictions_index = source.index('key="cy-result-predictions"')

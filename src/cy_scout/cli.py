@@ -8,9 +8,16 @@ from cy_scout.artifacts.model_release import (
     ModelInstallError,
     install_v4_model,
 )
-from cy_scout.config import DEFAULT_V4_MODEL_PATH
+from cy_scout.config import (
+    DEFAULT_RAG_INDEX_PATH,
+    DEFAULT_RAG_MANIFEST_PATH,
+    DEFAULT_V4_MODEL_PATH,
+    FOUNDRY_LOCAL_EMBEDDING_MODEL,
+)
 from cy_scout.domain.cicy import validate_cicy_matrix
 from cy_scout.domain.matrix_io import parse_matrix_text
+from cy_scout.foundry.embeddings import FoundryTextEmbedder
+from cy_scout.foundry.rag import RAGError, build_rag_index, read_index_status
 from cy_scout.models.predict import COLAB_TRAINING_MESSAGE, predict
 
 
@@ -34,6 +41,32 @@ def main(argv: list[str] | None = None) -> int:
         "--model-path",
         default=str(DEFAULT_V4_MODEL_PATH),
         help=argparse.SUPPRESS,
+    )
+
+    rag_build_parser = subparsers.add_parser(
+        "rag-build",
+        help="Build the optional local scientific RAG index with Foundry Local.",
+    )
+    rag_build_parser.add_argument(
+        "--manifest",
+        default=str(DEFAULT_RAG_MANIFEST_PATH),
+    )
+    rag_build_parser.add_argument(
+        "--index-path",
+        default=str(DEFAULT_RAG_INDEX_PATH),
+    )
+    rag_build_parser.add_argument(
+        "--embedding-model",
+        default=FOUNDRY_LOCAL_EMBEDDING_MODEL,
+    )
+
+    rag_status_parser = subparsers.add_parser(
+        "rag-status",
+        help="Show the state of the optional local scientific RAG index.",
+    )
+    rag_status_parser.add_argument(
+        "--index-path",
+        default=str(DEFAULT_RAG_INDEX_PATH),
     )
 
     subparsers.add_parser("train-info")
@@ -73,11 +106,65 @@ def main(argv: list[str] | None = None) -> int:
             action = "Downloaded and verified" if result.downloaded else "Already installed"
             print(f"{action}: {result.path}")
             return 0
+        if args.command == "rag-build":
+            print(
+                "Preparing the Foundry Local embedding model "
+                f"'{args.embedding_model}'..."
+            )
+            last_percent = -1
+
+            def show_embedding_progress(progress: float) -> None:
+                nonlocal last_percent
+                percent = min(100, max(0, int(progress)))
+                if percent >= last_percent + 5 or percent == 100:
+                    print(
+                        f"\rEmbedding model download: {percent:3d}%",
+                        end="",
+                        flush=True,
+                    )
+                    last_percent = percent
+
+            embedder = FoundryTextEmbedder(
+                args.embedding_model,
+                progress=show_embedding_progress,
+            )
+            try:
+                result = build_rag_index(
+                    args.manifest,
+                    args.index_path,
+                    embedder,
+                )
+            finally:
+                embedder.unload()
+            if last_percent >= 0:
+                print()
+            print(f"Scientific RAG index: {result.index_path}")
+            print(f"Sources: {result.source_count}")
+            print(f"Chunks: {result.chunk_count}")
+            print(f"Embedding dimension: {result.embedding_dimension}")
+            print(f"Embedding model: {result.embedding_model}")
+            print(f"Corpus SHA-256: {result.corpus_sha256}")
+            return 0
+        if args.command == "rag-status":
+            status = read_index_status(args.index_path)
+            if not status.exists:
+                print(f"Scientific RAG index is not built: {status.index_path}")
+                return 1
+            print(f"Scientific RAG index: {status.index_path}")
+            print(f"Sources: {status.source_count}")
+            print(f"Chunks: {status.chunk_count}")
+            print(f"Embedding dimension: {status.embedding_dimension}")
+            print(f"Embedding model: {status.embedding_model}")
+            print(f"Corpus SHA-256: {status.corpus_sha256}")
+            return 0
         if args.command == "train-info":
             print(COLAB_TRAINING_MESSAGE)
             return 0
     except ModelInstallError as exc:
         print(f"Setup error: {exc}", file=sys.stderr)
+        return 1
+    except RAGError as exc:
+        print(f"RAG error: {exc}", file=sys.stderr)
         return 1
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)

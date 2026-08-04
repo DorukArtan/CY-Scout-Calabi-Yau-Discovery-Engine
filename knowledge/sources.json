@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "source_id": "oxford-cicy-catalog",
+      "title": "Oxford CICY Three-Fold List",
+      "url": "https://www-thphys.physics.ox.ac.uk/projects/CalabiYau/cicylist/index.html",
+      "license": "Project-authored summary; external source remains under its own terms",
+      "path": "cicy_catalog.md"
+    },
+    {
+      "source_id": "ml-cicy-threefolds",
+      "title": "Machine Learning CICY Threefolds",
+      "url": "https://arxiv.org/abs/1806.03121",
+      "license": "Project-authored summary; external paper remains under its own terms",
+      "path": "hodge_and_ml.md"
+    },
+    {
+      "source_id": "cy-scout-method",
+      "title": "CY-Scout Method and Interpretation",
+      "url": "https://github.com/DorukArtan/CY-Scout-Calabi-Yau-Discovery-Engine",
+      "license": "Apache-2.0",
+      "path": "cy_scout_method.md"
+    }
+  ]
+}

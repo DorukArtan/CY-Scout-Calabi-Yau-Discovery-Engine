@@ -16,6 +16,9 @@ dist/
 artifacts/models/*.joblib
 artifacts/models/*.zip
 artifacts/indexes/*.joblib
+artifacts/indexes/*.sqlite3
+artifacts/indexes/*.sqlite3-shm
+artifacts/indexes/*.sqlite3-wal
 artifacts/reports/*
 !artifacts/reports/.gitkeep
 !artifacts/models/.gitkeep

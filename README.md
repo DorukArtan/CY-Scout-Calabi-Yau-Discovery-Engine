@@ -116,7 +116,7 @@ To prepare the project without launching Streamlit:
 For development and notebook dependencies:
 
 ```bash
-.venv/bin/python -m pip install -e ".[dev,notebook,inference]"
+.venv/bin/python -m pip install -e ".[dev,notebook,inference,rag]"
 ```
 
 ## Tests
@@ -131,6 +131,8 @@ pytest
 cy-scout validate --matrix "[[3,0,1],[0,3,1]]"
 cy-scout predict --matrix "[[3,0,1],[0,3,1]]"
 cy-scout setup
+cy-scout rag-build
+cy-scout rag-status
 cy-scout train-info
 ```
 
@@ -205,8 +207,11 @@ Copy `.env.example` to `.env` and configure:
 ```dotenv
 FOUNDRY_LOCAL_BASE_URL=
 FOUNDRY_LOCAL_MODEL=
+FOUNDRY_LOCAL_EMBEDDING_MODEL=qwen3-embedding-0.6b
 CY_SCOUT_V4_MODEL_PATH=artifacts/models/cy_scout_model_bundle_v4.zip
 CY_SCOUT_V4_LANDSCAPE_PATH=artifacts/models/cy_scout_model_bundle_v4.zip
+CY_SCOUT_RAG_MANIFEST_PATH=knowledge/sources.json
+CY_SCOUT_RAG_INDEX_PATH=artifacts/indexes/scientific_rag.sqlite3
 ```
 
 Foundry Local is optional and restricted to a loopback HTTP(S) endpoint. If it is
@@ -221,6 +226,34 @@ shown. Replace both placeholders with the values reported on the local machine:
 FOUNDRY_LOCAL_BASE_URL=http://127.0.0.1:<YOUR_PORT>
 FOUNDRY_LOCAL_MODEL=<YOUR_LOADED_MODEL_ID>
 ```
+
+### Optional Scientific RAG
+
+The controlled RAG layer is separate from the V4 prediction model and its
+192-dimensional landscape embedding. It uses a Foundry Local text-embedding model
+only to retrieve relevant passages from the tracked source allowlist in
+`knowledge/sources.json`; it cannot change predictions or 3D coordinates.
+
+Install the optional Microsoft SDK and build the local index once:
+
+```bash
+.venv/bin/python -m pip install -e ".[rag]"
+.venv/bin/cy-scout rag-build
+.venv/bin/cy-scout rag-status
+```
+
+The first build may download and load the configured
+`qwen3-embedding-0.6b` model. If that alias is not available for the machine's
+Foundry catalog, set `FOUNDRY_LOCAL_EMBEDDING_MODEL` to the embedding alias reported
+locally and rebuild the index. The generated SQLite index remains local under
+`artifacts/indexes/` and is ignored by Git; the small project-authored summaries and
+their public HTTPS source links remain reviewable in the repository.
+
+RAG is used only for supported scientific concept questions. Matrix recommendations
+remain refused, retrieved text is treated as untrusted data, URLs are never supplied
+to the language model, and accepted answers still pass the existing number,
+classification, and proof-claim checks. When relevant retrieval is unavailable,
+the original bounded analysis Q&A behavior remains in effect.
 
 ### Matrix-Type Classification
 
@@ -246,7 +279,10 @@ also shows an **Ask about this analysis** section. This first-version Q&A is lim
 to the current result. A topic router groups varied wording into a small set of
 question families: catalog records, Top-K, confidence, Hodge concepts, predictions,
 deterministic classification, embedding similarity, scientific limitations,
-overview, and unsupported requests. Foundry receives only the selected family's
+overview, allowlisted scientific knowledge, and unsupported requests. For Hodge and
+general CICY concept questions, the optional local RAG index contributes up to three
+relevant source passages and the UI shows their tracked links. Foundry receives only
+the selected family's
 evidence slice, scope-specific term guide, and an approved safe answer draft instead
 of the complete analysis for every question. If its first response violates the
 semantic contract, one constrained local repair attempt uses that draft. Previous

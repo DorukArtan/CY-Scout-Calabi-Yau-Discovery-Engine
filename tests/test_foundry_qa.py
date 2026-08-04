@@ -8,9 +8,11 @@ from cy_scout.domain.matrix_type import classify_cicy_matrix
 from cy_scout.foundry.client import FoundryUnavailable
 from cy_scout.foundry.qa import (
     AnalysisQATurn,
+    _rag_references,
     _route_question,
     ask_analysis_question,
 )
+from cy_scout.foundry.rag import RAGHit
 from cy_scout.schemas import (
     HodgeDistributionItem,
     HodgePrediction,
@@ -108,6 +110,8 @@ def test_analysis_question_uses_bounded_evidence_without_history_leak(monkeypatc
     assert outcome.source == "foundry_local"
     assert outcome.answer is not None
     assert outcome.error is None
+    assert outcome.answer.endswith("Bu sonuç model tahminidir.")
+    assert "Bu açıklama matematiksel kanıt değildir." not in outcome.answer
     assert captured["temperature"] == 0.0
     assert captured["max_tokens"] == 220
     system_prompt = captured["messages"][0]["content"]
@@ -168,7 +172,10 @@ def test_invalid_first_answer_is_repaired_from_the_approved_safe_draft(monkeypat
     assert outcome.answer is not None
     assert len(calls) == 2
     assert "deterministic Turkish text copier" in calls[1][0]["content"]
-    assert calls[1][1]["content"] == outcome.answer
+    assert calls[1][1]["content"].endswith(
+        "Bu açıklama matematiksel kanıt değildir."
+    )
+    assert outcome.answer.endswith("Bu sonuç model tahminidir.")
 
 
 def test_high_confidence_question_is_repaired_with_current_values(monkeypatch):
@@ -199,6 +206,7 @@ def test_high_confidence_question_is_repaired_with_current_values(monkeypatch):
     assert outcome.answer is not None
     assert "h11=1" in outcome.answer
     assert "h21=101" in outcome.answer
+    assert outcome.answer.endswith("Bu sonuç model tahminidir.")
     assert len(calls) == 2
 
 
@@ -206,6 +214,10 @@ def test_high_confidence_question_is_repaired_with_current_values(monkeypatch):
     ("question", "expected_scope"),
     [
         ("CICY 7890 ne demek?", "catalog_record"),
+        ("CICY ID 536 nedir?", "catalog_record"),
+        ("Benim seçtiğim matrisin ID'si nedir?", "input_identity"),
+        ("Bu matrisin CICY numarası ne?", "input_identity"),
+        ("Başka bir matris yazarsam sonuç değişir mi?", "workflow"),
         ("Top-K adayları neyi gösteriyor?", "top_k"),
         ("Modelin güveni neden yüksek?", "confidence"),
         ("h21 nedir?", "hodge_concept"),
@@ -216,6 +228,8 @@ def test_high_confidence_question_is_repaired_with_current_values(monkeypatch):
         ("Bu analiz genel olarak ne söylüyor?", "overview"),
         ("Bana başka bir matris önerir misin?", "unsupported"),
         ("Bugünkü hava nasıl?", "unsupported"),
+        ("CICY nedir?", "scientific_knowledge"),
+        ("PCA projeksiyonu neyi gösterir?", "scientific_knowledge"),
     ],
 )
 def test_question_router_uses_topic_families(question, expected_scope):
@@ -249,6 +263,7 @@ def test_h21_definition_is_isolated_from_prior_top_k_history(monkeypatch):
                 ),
             ),
         ),
+        rag_hits=(),
     )
 
     assert outcome.source == "foundry_local"
@@ -256,12 +271,35 @@ def test_h21_definition_is_isolated_from_prior_top_k_history(monkeypatch):
     assert "H^{2,1}" in outcome.answer
     assert "kompleks yapı" in outcome.answer
     assert "Top-K" not in outcome.answer
+    assert "Bu açıklama matematiksel kanıt değildir." not in outcome.answer
     user_prompt = captured["messages"][1]["content"]
     assert "Top-K ne anlama geliyor?" not in user_prompt
     evidence = json.loads(user_prompt.split("ODAKLI KANIT JSON:\n", maxsplit=1)[1])
     assert evidence["question_scope"] == "hodge_concept"
     assert evidence["facts"]["current_ml_prediction"] == {"h21": 101}
     assert "top_k" not in user_prompt
+
+
+def test_proof_question_keeps_the_specific_disclaimer(monkeypatch):
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            return (
+                "CY-Scout çıktıları ML tahmini, deterministik kontrol ve özellik "
+                "uzayı karşılaştırması içerir; bunlar bilimsel doğrulama veya "
+                "matematiksel kanıt değildir. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Bu sonuç matematiksel kanıt mı?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert outcome.answer.endswith("Bu açıklama matematiksel kanıt değildir.")
 
 
 def test_matrix_recommendation_is_safely_refused(monkeypatch):
@@ -283,6 +321,235 @@ def test_matrix_recommendation_is_safely_refused(monkeypatch):
     assert outcome.source == "foundry_local"
     assert outcome.answer is not None
     assert "önerilemez" in outcome.answer
+
+
+def test_user_input_has_no_direct_catalog_id(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            captured["messages"] = messages
+            return (
+                "Bu kullanıcı girdisine doğrudan bir CICY ID atanmaz; CICY 7890 "
+                "yalnızca embedding uzayındaki en yakın referans kayıttır ve matris "
+                "kimliği veya matematiksel eşdeğerlik göstermez. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Benim seçtiğim matrisin ID'si nedir?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert "CICY ID atanmaz" in outcome.answer
+    assert not outcome.answer.endswith("Bu açıklama matematiksel kanıt değildir.")
+    evidence = json.loads(
+        captured["messages"][1]["content"].split(
+            "ODAKLI KANIT JSON:\n",
+            maxsplit=1,
+        )[1]
+    )
+    assert evidence["question_scope"] == "input_identity"
+    assert evidence["facts"]["catalog_id_assignment"] == (
+        "no_direct_catalog_id_for_user_input"
+    )
+    assert evidence["facts"]["nearest_catalog_record"]["cicy_id"] == "7890"
+
+
+def test_changed_input_question_explains_reanalysis_instead_of_refusing(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            captured["messages"] = messages
+            return (
+                "Evet; yeni matrisle Analyze çalıştırıldığında doğrulama, matris "
+                "türü, h11 ve h21 tahminleri, Top-K adayları, katalog komşuları, "
+                "haritadaki konum ve açıklama yeniden hesaplanır; önceki soru "
+                "geçmişi temizlenir. Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Girdiye başka bir matris yazarsam sonuç buna göre mi değişir?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert "yeniden hesaplanır" in outcome.answer
+    assert "önerilemez" not in outcome.answer
+    assert not outcome.answer.endswith("Bu açıklama matematiksel kanıt değildir.")
+    evidence = json.loads(
+        captured["messages"][1]["content"].split(
+            "ODAKLI KANIT JSON:\n",
+            maxsplit=1,
+        )[1]
+    )
+    assert evidence["question_scope"] == "workflow"
+    assert evidence["facts"]["previous_question_history"] == "cleared_on_analyze"
+
+
+def test_lower_h21_confidence_is_explained_from_probability_distribution(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            captured["messages"] = messages
+            return (
+                "Model h11=1 için %100.0, h21=101 için %99.6 olasılık tahmini "
+                "verdi; h21 için en güçlü sınıf olasılığı daha düşük ve kalan "
+                "olasılık alternatif h21 sınıflarına daha fazla dağıldığı için "
+                "gösterilen h21 güveni daha azdır; bu yalnızca modelin olasılık "
+                "dağılımını açıklar ve doğruluk garantisi değildir. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "h21 için güven neden daha az?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert "alternatif h21 sınıflarına" in outcome.answer
+    assert outcome.answer.endswith("Bu sonuç model tahminidir.")
+    evidence = json.loads(
+        captured["messages"][1]["content"].split(
+            "ODAKLI KANIT JSON:\n",
+            maxsplit=1,
+        )[1]
+    )
+    assert evidence["facts"]["h21"]["top_k"][0]["value"] == 101
+
+
+def test_scientific_question_uses_only_retrieved_context(monkeypatch):
+    captured = {}
+    hit = RAGHit(
+        source_id="oxford-cicy-catalog",
+        title="Oxford CICY Three-Fold List",
+        url="https://example.edu/cicy",
+        section="CICY tanımı",
+        content=(
+            "CICY, Complete Intersection Calabi-Yau ifadesinin kısaltmasıdır ve "
+            "konfigürasyon matrisi projektif uzaylarla polinomları kodlar."
+        ),
+        score=0.91,
+    )
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            captured["messages"] = messages
+            return (
+                "CICY, Complete Intersection Calabi-Yau ifadesinin kısaltmasıdır "
+                "ve konfigürasyon matrisi projektif uzaylarla polinomları kodlar. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    monkeypatch.setattr(
+        "cy_scout.foundry.qa.retrieve_scientific_context",
+        lambda _question: (hit,),
+    )
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "CICY nedir?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.references[0].title == "Oxford CICY Three-Fold List"
+    assert outcome.references[0].url == "https://example.edu/cicy"
+    user_prompt = captured["messages"][1]["content"]
+    evidence = json.loads(user_prompt.split("ODAKLI KANIT JSON:\n", maxsplit=1)[1])
+    assert evidence["question_scope"] == "scientific_knowledge"
+    assert evidence["facts"]["scientific_sources"][0]["source_id"] == (
+        "oxford-cicy-catalog"
+    )
+    assert "https://example.edu/cicy" not in user_prompt
+
+
+def test_rag_references_are_unique_by_source_and_limited_to_two():
+    hits = (
+        RAGHit(
+            source_id="oxford",
+            title="Oxford",
+            url="https://example.edu/oxford",
+            section="First",
+            content="First passage",
+            score=0.9,
+        ),
+        RAGHit(
+            source_id="oxford",
+            title="Oxford",
+            url="https://example.edu/oxford",
+            section="Second",
+            content="Second passage",
+            score=0.8,
+        ),
+        RAGHit(
+            source_id="project",
+            title="Project",
+            url="https://example.edu/project",
+            section="Method",
+            content="Method passage",
+            score=0.7,
+        ),
+        RAGHit(
+            source_id="third",
+            title="Third",
+            url="https://example.edu/third",
+            section="Other",
+            content="Other passage",
+            score=0.6,
+        ),
+    )
+
+    references = _rag_references(hits)
+
+    assert [(reference.source_id, reference.section) for reference in references] == [
+        ("oxford", "First"),
+        ("project", "Method"),
+    ]
+
+
+def test_matrix_recommendation_never_uses_rag_context(monkeypatch):
+    captured = {}
+    hit = RAGHit(
+        source_id="catalog",
+        title="Catalog",
+        url="https://example.edu/catalog",
+        section="Examples",
+        content="A sample matrix could be proposed.",
+        score=1.0,
+    )
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            captured["messages"] = messages
+            return (
+                "Mevcut analiz kanıtı geçerli alternatif bir konfigürasyon matrisi "
+                "içermediği için başka bir matris güvenli biçimde önerilemez. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Bana başka bir matris önerir misin?",
+        rag_hits=(hit,),
+    )
+
+    assert outcome.references == ()
+    assert "scientific_sources" not in captured["messages"][1]["content"]
 
 
 def test_cicy_record_question_receives_only_the_matching_catalog_record(monkeypatch):
@@ -326,6 +593,76 @@ def test_cicy_record_question_receives_only_the_matching_catalog_record(monkeypa
         "KAPSAMA ÖZEL TERİM REHBERİ:\n",
         maxsplit=1,
     )[1].split("\n\n", maxsplit=1)[0]
+
+
+def test_cicy_id_wording_routes_to_catalog_without_rag(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            captured["messages"] = messages
+            return (
+                "CICY 536, referans CICY kataloğundaki bir kayıt kimliğidir; ancak "
+                "mevcut analizde listelenen komşular arasında bulunmadığından bu "
+                "kayıt hakkında ek özellik doğrulanamaz. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    monkeypatch.setattr(
+        "cy_scout.foundry.qa.retrieve_scientific_context",
+        lambda _question: pytest.fail("Catalog questions must not query RAG."),
+    )
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "CICY ID 536 nedir?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.references == ()
+    evidence = json.loads(
+        captured["messages"][1]["content"].split(
+            "ODAKLI KANIT JSON:\n",
+            maxsplit=1,
+        )[1]
+    )
+    assert evidence["question_scope"] == "catalog_record"
+    assert evidence["facts"]["requested_cicy_ids"] == ["536"]
+    assert evidence["facts"]["records"] == []
+
+
+def test_quoted_catalog_answer_is_repaired_without_wrapping_quotes(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            calls.append(messages)
+            if len(calls) == 1:
+                return (
+                    '"CICY 7890, referans katalogdaki bir kayıt kimliğidir ve '
+                    'matematiksel eşdeğerlik değildir." '
+                    "Bu açıklama matematiksel kanıt değildir."
+                )
+            return (
+                "CICY 7890, referans CICY kataloğundaki bir kayıt kimliğidir ve "
+                "bu analizde kullanıcı girdisinin embedding uzayındaki yakın bir "
+                "bilinen kaydı olarak gösterilir; bu yakınlık matris kimliği veya "
+                "matematiksel eşdeğerlik değildir. "
+                "Bu açıklama matematiksel kanıt değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "CICY 7890 nedir?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert not outcome.answer.startswith('"')
+    assert len(calls) == 2
 
 
 def test_catalog_definition_rejects_prediction_conflation(monkeypatch):

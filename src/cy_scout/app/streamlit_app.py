@@ -49,8 +49,9 @@ def _render_analysis_qa(
     with st.container(key="cy-analysis-qa"):
         st.html(result_header_html("Ask about this analysis", "07"))
         st.caption(
-            "Questions are answered only from this analysis's verified evidence. "
-            "Foundry Local cannot change predictions or provide mathematical proof."
+            "Yanıtlar yalnızca mevcut analiz kanıtına dayanır. Foundry Local "
+            "tahminleri değiştiremez; açıklamalar bilgilendirme amaçlıdır ve "
+            "matematiksel kanıt yerine geçmez."
         )
         history: list[AnalysisQATurn] = st.session_state.setdefault(
             ANALYSIS_QA_HISTORY_KEY,
@@ -62,6 +63,13 @@ def _render_analysis_qa(
             with st.chat_message("assistant"):
                 st.write(turn.answer)
                 st.caption("Source · Foundry Local")
+                if turn.references:
+                    with st.expander("Scientific RAG sources"):
+                        for reference in turn.references:
+                            st.markdown(
+                                f"- [{reference.title}]({reference.url}) · "
+                                f"{reference.section}"
+                            )
 
         with st.form("cy-analysis-question-form", clear_on_submit=True):
             question = st.text_input(
@@ -95,6 +103,7 @@ def _render_analysis_qa(
                         AnalysisQATurn(
                             question=question.strip(),
                             answer=outcome.answer,
+                            references=outcome.references,
                         )
                     )
                     st.session_state[ANALYSIS_QA_HISTORY_KEY] = history[

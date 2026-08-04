@@ -23,3 +23,16 @@ DEFAULT_MODEL_PATH = DEFAULT_V4_MODEL_PATH
 DEFAULT_INDEX_PATH = None
 FOUNDRY_LOCAL_BASE_URL = os.getenv("FOUNDRY_LOCAL_BASE_URL", "")
 FOUNDRY_LOCAL_MODEL = os.getenv("FOUNDRY_LOCAL_MODEL", "")
+FOUNDRY_LOCAL_EMBEDDING_MODEL = os.getenv(
+    "FOUNDRY_LOCAL_EMBEDDING_MODEL",
+    "qwen3-embedding-0.6b",
+)
+DEFAULT_RAG_MANIFEST_PATH = Path(
+    os.getenv("CY_SCOUT_RAG_MANIFEST_PATH", "knowledge/sources.json")
+)
+DEFAULT_RAG_INDEX_PATH = Path(
+    os.getenv(
+        "CY_SCOUT_RAG_INDEX_PATH",
+        "artifacts/indexes/scientific_rag.sqlite3",
+    )
+)
