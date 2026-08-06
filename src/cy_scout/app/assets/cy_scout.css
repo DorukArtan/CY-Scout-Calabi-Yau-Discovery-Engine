@@ -971,3 +971,26 @@ textarea:focus-visible,
     transform: none;
   }
 }
+
+[class*="st-key-cy-reasoning-summary-"] [data-testid="stExpander"],
+[class*="st-key-cy-reasoning-summary-"] details {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+[class*="st-key-cy-reasoning-summary-"] summary {
+  color: var(--cy-quiet) !important;
+  font-size: 0.82rem;
+  opacity: 0.78;
+  padding-inline: 0 !important;
+  transition:
+    color var(--cy-transition),
+    opacity var(--cy-transition);
+}
+
+[class*="st-key-cy-reasoning-summary-"] summary:hover,
+[class*="st-key-cy-reasoning-summary-"] details[open] summary {
+  color: var(--cy-muted) !important;
+  opacity: 1;
+}

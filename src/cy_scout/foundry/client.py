@@ -43,11 +43,13 @@ class FoundryLocalClient:
     ) -> str:
         if max_tokens < 1:
             raise ValueError("max_tokens must be positive")
+        thinking_requested = _requests_thinking(messages)
         payload = json.dumps(
             {
                 "model": self.model,
                 "messages": messages,
                 "temperature": temperature,
+                "top_p": 0.95 if thinking_requested else 0.8,
                 "max_tokens": max_tokens,
             }
         ).encode("utf-8")
@@ -57,7 +59,6 @@ class FoundryLocalClient:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        thinking_requested = _requests_thinking(messages)
         request_timeout = 90 if thinking_requested else 60
         try:
             with urllib.request.urlopen(request, timeout=request_timeout) as response:
@@ -91,6 +92,7 @@ def _final_answer_content(
 ) -> str:
     """Hide complete Qwen thinking blocks and return only the final answer."""
     remaining = content.strip()
+    removed_thinking_block = False
     while re.match(r"^<think>", remaining, flags=re.IGNORECASE):
         block = re.match(
             r"^<think>.*?</think>\s*",
@@ -101,6 +103,7 @@ def _final_answer_content(
             raise FoundryUnavailable(
                 "Foundry response ended before the thinking block was complete."
             )
+        removed_thinking_block = True
         remaining = remaining[block.end() :].strip()
     final_block = re.search(
         r"<final>\s*(.*?)\s*</final>\s*$",
@@ -119,7 +122,12 @@ def _final_answer_content(
         )
         if final_markers:
             remaining = remaining[final_markers[-1].end() :].strip()
-    if require_final_marker and final_block is None and not final_markers:
+    if (
+        require_final_marker
+        and final_block is None
+        and not final_markers
+        and not removed_thinking_block
+    ):
         raise FoundryUnavailable(
             "Foundry thinking response did not contain a final-answer marker."
         )

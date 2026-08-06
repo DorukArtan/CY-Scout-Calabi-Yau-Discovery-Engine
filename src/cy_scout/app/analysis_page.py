@@ -38,6 +38,7 @@ from cy_scout.domain.matrix_type import (
 from cy_scout.foundry.client import FoundryLocalClient, FoundryUnavailable
 from cy_scout.foundry.qa import (
     MAX_QUESTION_LENGTH,
+    AnalysisQAReasoningSummary,
     AnalysisQATurn,
     ask_analysis_question,
 )
@@ -59,6 +60,37 @@ MAX_STORED_QA_TURNS = 12
 def _load_prediction_catalog(path: str, mtime_ns: int, size: int) -> pd.DataFrame:
     del mtime_ns, size
     return build_catalog_frame(load_v4_landscape_bundle(path))
+
+
+def _render_reasoning_summary(
+    summary: AnalysisQAReasoningSummary,
+    turn_index: int,
+) -> None:
+    validation_label = {
+        "accepted": "İlk yanıt kanıt sözleşmesini geçti.",
+        "repaired": (
+            "İlk yanıt sözleşmeyi geçmedi; onaylı güvenli taslakla onarıldı."
+        ),
+    }[summary.validation]
+    rag_label = (
+        f"{summary.rag_source_count} izlenen bilimsel kaynak kullanıldı."
+        if summary.rag_source_count
+        else "Bilimsel RAG kaynağı kullanılmadı."
+    )
+    with st.expander(
+        "Yanıt nasıl oluşturuldu?",
+        key=f"cy-reasoning-summary-{turn_index}",
+        type="compact",
+    ):
+        st.caption(
+            "Ham model düşüncesi gösterilmez; aşağıdaki kayıt denetlenebilir "
+            "yanıt oluşturma özetidir."
+        )
+        st.markdown(f"**Soru rotası** · {summary.scope_label}")
+        st.markdown("**Yanıt modu** · Qwen thinking")
+        st.markdown(f"**Kullanılan kanıt** · {', '.join(summary.evidence_labels)}")
+        st.markdown(f"**RAG** · {rag_label}")
+        st.markdown(f"**Doğrulama** · {validation_label}")
 
 
 def _render_analysis_qa(
@@ -95,12 +127,14 @@ def _render_analysis_qa(
             ANALYSIS_QA_HISTORY_KEY,
             [],
         )
-        for turn in history:
+        for turn_index, turn in enumerate(history):
             with st.chat_message("user"):
                 st.write(turn.question)
             with st.chat_message("assistant"):
                 st.write(turn.answer)
                 st.caption("Kaynak · Foundry Local")
+                if turn.reasoning_summary is not None:
+                    _render_reasoning_summary(turn.reasoning_summary, turn_index)
                 if turn.references:
                     with st.expander("Bilimsel RAG kaynakları"):
                         for reference in turn.references:
@@ -142,6 +176,7 @@ def _render_analysis_qa(
                             question=question.strip(),
                             answer=outcome.answer,
                             references=outcome.references,
+                            reasoning_summary=outcome.reasoning_summary,
                         )
                     )
                     st.session_state[ANALYSIS_QA_HISTORY_KEY] = history[

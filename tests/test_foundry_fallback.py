@@ -268,6 +268,12 @@ def test_foundry_client_hides_qwen_thinking_block():
     assert _final_answer_content(content) == "Son yanıt."
 
 
+def test_foundry_client_accepts_final_text_after_native_qwen_thinking_block():
+    content = "<think>Kanıtı değerlendir.</think>\n\nSon yanıt."
+
+    assert _final_answer_content(content, require_final_marker=True) == "Son yanıt."
+
+
 def test_foundry_client_extracts_marked_final_answer_after_plaintext_thinking():
     content = "Internal reasoning that must stay hidden.\n\nSON_YANIT: Son yanıt."
 

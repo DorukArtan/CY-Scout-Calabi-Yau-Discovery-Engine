@@ -44,12 +44,59 @@ QuestionScope = Literal[
     "unsupported",
 ]
 ConfidenceIntent = Literal["importance", "reason", "interpretation", "value"]
+ReasoningValidation = Literal["accepted", "repaired"]
+
+_QUESTION_SCOPE_LABELS: dict[QuestionScope, str] = {
+    "catalog_record": "CICY katalog kaydı",
+    "input_identity": "Kullanıcı girdisinin kimliği",
+    "workflow": "Yeniden analiz akışı",
+    "top_k": "Top-K adayları",
+    "confidence": "Model güveni",
+    "hodge_concept": "Hodge kavramı",
+    "prediction": "Model tahmini",
+    "classification": "Deterministik sınıflandırma",
+    "similarity": "Embedding benzerliği",
+    "limitations": "Bilimsel sınırlar",
+    "overview": "Analiz özeti",
+    "scientific_knowledge": "Bilimsel bilgi",
+    "unsupported": "Desteklenmeyen istek",
+}
+
+_EVIDENCE_LABELS: dict[str, str] = {
+    "analysis": "mevcut analiz sözleşmesi",
+    "availability": "katalog kaydı erişilebilirliği",
+    "catalog_id_assignment": "katalog kimliği atama kuralı",
+    "catalog_role": "CICY ID rolü",
+    "confidence_concept": "model güveni tanımı ve sınırları",
+    "current_ml_prediction": "mevcut ML tahmini",
+    "definitions": "Hodge kavram tanımları",
+    "euler": "Euler sonucu",
+    "h11": "h11 tahmini ve olasılıkları",
+    "h21": "h21 tahmini ve olasılıkları",
+    "identity_rule": "embedding kimlik sınırı",
+    "landscape_familiarity": "landscape aşinalık ölçümü",
+    "matrix_classification": "deterministik matris sınıflandırması",
+    "near_exact_catalog_embedding_match": "near-exact embedding sinyali",
+    "nearest_catalog_record": "en yakın katalog kaydı",
+    "nearest_cicy_records": "en yakın CICY kayıtları",
+    "previous_question_history": "Q&A geçmişi davranışı",
+    "recomputed_for_new_input": "yeniden hesaplanan analiz bileşenleri",
+    "records": "odaklanmış katalog kayıtları",
+    "requested_cicy_ids": "sorulan CICY kimlikleri",
+    "scientific_notice": "bilimsel yorum sınırları",
+    "scientific_sources": "kontrollü bilimsel RAG bağlamı",
+    "support_status": "kanıt desteği durumu",
+    "validation": "deterministik matris doğrulaması",
+    "warnings": "model uyarıları",
+}
+
 
 @dataclass(frozen=True)
 class AnalysisQATurn:
     question: str
     answer: str
     references: tuple[ScientificReference, ...] = ()
+    reasoning_summary: AnalysisQAReasoningSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -62,11 +109,23 @@ class ScientificReference:
 
 
 @dataclass(frozen=True)
+class AnalysisQAReasoningSummary:
+    """Auditable process metadata; never raw model chain-of-thought."""
+
+    scope: QuestionScope
+    scope_label: str
+    evidence_labels: tuple[str, ...]
+    rag_source_count: int
+    validation: ReasoningValidation
+
+
+@dataclass(frozen=True)
 class AnalysisQAOutcome:
     answer: str | None
     source: QASource
     error: str | None = None
     references: tuple[ScientificReference, ...] = ()
+    reasoning_summary: AnalysisQAReasoningSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -127,6 +186,7 @@ def ask_analysis_question(
         rag_hits=resolved_rag_hits,
     )
     enable_thinking = _should_use_thinking(normalized_question, context.scope)
+    repaired = False
     try:
         client = FoundryLocalClient()
         response = client.chat(
@@ -145,6 +205,7 @@ def ask_analysis_question(
         try:
             _validate_qa_response(response, classification, context)
         except FoundryUnavailable:
+            repaired = True
             response = client.chat(
                 _build_qa_repair_messages(context),
                 temperature=0.0,
@@ -164,6 +225,11 @@ def ask_analysis_question(
         answer=_format_qa_answer_for_display(response, context),
         source="foundry_local",
         references=context.references,
+        reasoning_summary=(
+            _build_reasoning_summary(context, repaired=repaired)
+            if enable_thinking
+            else None
+        ),
     )
 
 
@@ -1476,6 +1542,41 @@ def _should_use_thinking(question: str, scope: QuestionScope) -> bool:
     )
 
 
+def _build_reasoning_summary(
+    context: AnalysisQuestionContext,
+    *,
+    repaired: bool,
+) -> AnalysisQAReasoningSummary:
+    """Describe the auditable response path without exposing model chain-of-thought."""
+    complete_analysis = context.evidence.get("complete_analysis")
+    if isinstance(complete_analysis, dict):
+        evidence_labels = (
+            "deterministik doğrulama ve matris sınıflandırması",
+            "h11/h21 tahminleri, güvenleri ve Top-K adayları",
+            "Euler sonucu",
+            "CICY komşuları ve embedding aşinalığı",
+            "3B PCA konumu",
+        )
+    else:
+        facts = context.evidence.get("facts")
+        fact_keys = tuple(facts) if isinstance(facts, dict) else ()
+        evidence_labels = tuple(
+            dict.fromkeys(
+                _EVIDENCE_LABELS.get(key, key.replace("_", " "))
+                for key in fact_keys
+            )
+        )
+    if not evidence_labels:
+        evidence_labels = ("mevcut analiz kanıtı",)
+    return AnalysisQAReasoningSummary(
+        scope=context.scope,
+        scope_label=_QUESTION_SCOPE_LABELS[context.scope],
+        evidence_labels=evidence_labels,
+        rag_source_count=len(context.references),
+        validation="repaired" if repaired else "accepted",
+    )
+
+
 def _build_qa_messages(
     question: str,
     context: AnalysisQuestionContext,
@@ -1512,7 +1613,7 @@ def _build_qa_messages(
         {
             "role": "user",
             "content": (
-                "SORU JSON:\n"
+                f"{thinking_directive}\nSORU JSON:\n"
                 + json.dumps(
                     conversation,
                     ensure_ascii=False,
@@ -1542,14 +1643,14 @@ def _build_qa_repair_messages(
         {
             "role": "system",
             "content": (
-                "/no_think\nYou are a deterministic Turkish text copier. Return the approved "
-                "answer exactly as supplied, without adding, removing, translating, "
-                "or rephrasing anything."
+                "/no_think\nYou are a deterministic Turkish text copier. Return the "
+                "approved answer exactly as supplied, without adding, removing, "
+                "translating, or rephrasing anything."
             ),
         },
         {
             "role": "user",
-            "content": approved_answer,
+            "content": f"/no_think\n{approved_answer}",
         },
     ]
 
@@ -1593,6 +1694,17 @@ def _validate_qa_response(
     lowered = text.casefold()
     if not text or len(text) > 1_500:
         raise FoundryUnavailable("Foundry Q&A response length is outside the contract.")
+    if _contains_any(
+        lowered,
+        (
+            "okay, the user",
+            "the user provided a json",
+            "first, i need to",
+            "i need to understand the structure",
+            "the user's question is in turkish",
+        ),
+    ):
+        raise FoundryUnavailable("Foundry Q&A exposed internal response planning.")
     answer_body = _without_standard_notice(text)
     if (
         len(answer_body) >= 2
@@ -1703,7 +1815,13 @@ def _validate_scope_response(
         if context.requires_catalog_definition:
             if not _contains_any(
                 lowered,
-                ("katalog", "kayıt kimli", "kayit kimli", "kayıt numara", "kayit numara"),
+                (
+                    "katalog",
+                    "kayıt kimli",
+                    "kayit kimli",
+                    "kayıt numara",
+                    "kayit numara",
+                ),
             ):
                 raise FoundryUnavailable(
                     "Foundry Q&A did not define the CICY catalog identifier."

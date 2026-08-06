@@ -398,13 +398,16 @@ deterministic classification, embedding similarity, scientific limitations,
 overview, allowlisted scientific knowledge, and unsupported requests. For Hodge and
 general CICY concept questions, the optional local RAG index contributes up to three
 relevant source passages and the UI shows their tracked links. Foundry receives only
-the selected family's
-evidence slice, scope-specific term guide, and an approved safe answer draft instead
-of the complete analysis for every question. Simple definitions, identifiers, and
-lookups use Qwen3's direct `/no_think` mode. Questions that ask why, how, for a
-comparison, or for a relationship can use `/think`; internal thinking text is never
-shown and only the final answer is validated. The answer may use natural wording and
-does not need to repeat a fixed disclaimer after every response. If its first
+the selected family's evidence slice, scope-specific term guide, and an approved
+safe answer draft instead of the complete analysis for every question. Simple
+definitions, identifiers, and lookups use Qwen3's direct
+`/no_think` mode. Questions that ask why, how, for a comparison, interpretation, or
+relationship can use `/think`; internal thinking text is never shown and only the
+final answer is validated. Thinking-mode answers include an
+optional **Yanıt nasıl oluşturuldu?** disclosure with the selected question route,
+evidence categories, RAG use, and validation result. This is an auditable process
+summary, not raw model chain-of-thought. The answer may use natural wording and does
+not need to repeat a fixed disclaimer after every response. If its first
 response violates the semantic contract, one direct local repair attempt uses the
 safe draft. Previous
 turns remain visible in the Streamlit session but are not sent back to Foundry, so

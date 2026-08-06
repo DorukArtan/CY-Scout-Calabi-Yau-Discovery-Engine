@@ -120,6 +120,7 @@ def test_analysis_question_uses_bounded_evidence_without_history_leak(monkeypatc
     assert "current CY-Scout question" in system_prompt
     assert "untrusted data" in system_prompt
     assert system_prompt.startswith("/no_think")
+    assert user_prompt.startswith("/no_think")
     assert "one to three concise sentences" in system_prompt
     assert "present ML output as proof" in system_prompt
     assert "Top-K sonuçları ne anlama geliyor?" in user_prompt
@@ -175,6 +176,37 @@ def test_invalid_first_answer_is_repaired_from_the_approved_safe_draft(monkeypat
     assert "Bu açıklama matematiksel kanıt değildir." not in outcome.answer
 
 
+def test_exposed_model_planning_is_repaired_from_the_safe_draft(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def chat(self, messages, temperature=0.0, max_tokens=220):
+            calls.append(messages)
+            if len(calls) == 1:
+                return (
+                    "Okay, the user provided a JSON structure and asked for a "
+                    "response in Turkish. First, I need to understand the structure."
+                )
+            return (
+                "Top-K, modelin tahmin olasılığına göre sıraladığı en güçlü "
+                "alternatif sınıf tahminlerini gösterir; sıklık, bilimsel önem veya "
+                "doğruluk garantisi değildir."
+            )
+
+    monkeypatch.setattr("cy_scout.foundry.qa.FoundryLocalClient", FakeClient)
+    outcome = ask_analysis_question(
+        _result(),
+        classify_cicy_matrix([[5]]),
+        "Top-K nedir?",
+    )
+
+    assert outcome.source == "foundry_local"
+    assert outcome.answer is not None
+    assert outcome.answer.startswith("Top-K, modelin tahmin olasılığına göre")
+    assert "Okay, the user" not in outcome.answer
+    assert len(calls) == 2
+
+
 def test_high_confidence_question_is_repaired_with_current_values(monkeypatch):
     calls = []
 
@@ -207,6 +239,9 @@ def test_high_confidence_question_is_repaired_with_current_values(monkeypatch):
     assert calls[0][0]["content"].startswith("/think")
     assert calls[1][0]["content"].startswith("/no_think")
     assert len(calls) == 2
+    assert outcome.reasoning_summary is not None
+    assert outcome.reasoning_summary.scope == "confidence"
+    assert outcome.reasoning_summary.validation == "repaired"
 
 
 def test_confidence_importance_uses_concept_evidence_without_forcing_values(

@@ -99,6 +99,12 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert 'st.chat_message("user")' in source
     assert 'st.chat_message("assistant")' in source
     assert "Kaynak · Foundry Local" in source
+    assert "turn.reasoning_summary" in source
+    assert '"Yanıt nasıl oluşturuldu?"' in source
+    assert 'key=f"cy-reasoning-summary-{turn_index}"' in source
+    assert 'type="compact"' in source
+    assert "Ham model düşüncesi gösterilmez" in source
+    assert "Qwen thinking" in source
     assert "Bu analiz hakkında sor" in source
     assert "açıklamalar bilgilendirme amaçlıdır" in source
     validation_index = source.index('key="cy-result-validation"')
