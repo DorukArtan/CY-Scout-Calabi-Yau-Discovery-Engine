@@ -167,13 +167,12 @@ def _build_foundry_messages(
         {
             "role": "system",
             "content": (
-                "You are a constrained formatter for CY-Scout. Follow the user's "
-                "formatting instructions exactly. Use only the supplied safe draft "
-                "and evidence. Never add, change, infer, or swap facts, numbers, "
-                "citations, or scientific claims. Never describe deterministic "
-                "classification or an ML prediction as mathematical proof. Return "
-                "only the requested Turkish paragraph. If uncertain, copy the safe "
-                "draft verbatim."
+                "/no_think\nYou are an evidence-grounded science communicator for "
+                "CY-Scout. Use only the supplied safe draft and evidence. Explain "
+                "those facts in natural Turkish, but never add, change, infer, or "
+                "swap facts, numbers, citations, or scientific claims. Never "
+                "describe deterministic classification or an ML prediction as "
+                "mathematical proof. If uncertain, stay close to the safe draft."
             ),
         },
         {
@@ -183,8 +182,10 @@ def _build_foundry_messages(
                 "değiştirmeden tek ve kısa bir Türkçe paragraf olarak yaz. Görevden, "
                 "JSON'dan veya metinden bahsetme. Markdown kullanma. Yanıt şu "
                 f"parçaların tamamını aynen içermeli: {required_text}. Yanıtı aynen "
-                f"şu cümleyle bitir: '{disclaimer}' Deterministik sınıflandırmayı da "
-                "ML çıktısını da kanıt olarak adlandırma.\n\n"
+                "bir kez şu bilimsel sınırla tamamla: ML sonucu matematiksel kanıt "
+                f"veya bilimsel doğrulama değildir. Örnek ifade: '{disclaimer}' "
+                "Deterministik sınıflandırmayı da ML çıktısını da kanıt olarak "
+                "adlandırma.\n\n"
                 f"GÜVENLİ TASLAK:\n{safe_draft}\n\n"
                 f"KANIT JSON:\n{evidence_json}"
             ),

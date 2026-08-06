@@ -29,7 +29,7 @@ from cy_scout.app.ui import (
     status_pill_html,
     top_k_card_html,
 )
-from cy_scout.config import DEFAULT_MODEL_PATH
+from cy_scout.config import DEFAULT_FOUNDRY_CHAT_MODEL, DEFAULT_MODEL_PATH
 from cy_scout.domain.matrix_io import parse_matrix_text
 from cy_scout.domain.matrix_type import (
     MatrixTypeClassification,
@@ -78,12 +78,13 @@ def _render_analysis_qa(
             st.warning(
                 "Foundry Local henüz yapılandırılmamış. `./setup.sh` veya "
                 "`./scripts/setup_foundry_local.sh` çalıştırıldığında bu alan "
-                "phi-4-mini ile etkinleşir."
+                f"{DEFAULT_FOUNDRY_CHAT_MODEL} ile etkinleşir."
             )
         else:
             st.html(
                 status_pill_html(
-                    "Foundry Local yapılandırması hazır · phi-4-mini",
+                    "Foundry Local yapılandırması hazır · "
+                    f"{DEFAULT_FOUNDRY_CHAT_MODEL}",
                     tone="positive",
                 )
             )

@@ -115,10 +115,10 @@ before starting Streamlit:
 2. Downloads the official V4 model bundle and verifies its pinned SHA-256 checksum.
 3. Runs `scripts/setup_foundry_local.sh`.
 4. On Apple-silicon macOS, installs a missing Foundry Local CLI through Homebrew.
-5. Starts the Foundry Local service and downloads `phi-4-mini` when needed.
+5. Starts the Foundry Local service and downloads `qwen3-4b` when needed.
 6. Builds the optional scientific RAG index with the configured embedding model when
    the index does not already exist.
-7. Loads `phi-4-mini`, resolves its
+7. Loads `qwen3-4b`, resolves its
    hardware-specific model ID, and writes the local connection settings to `.env`.
 8. Starts the Streamlit application.
 
@@ -198,7 +198,7 @@ the setup checks:
 ```
 
 The direct Streamlit command does not run the Foundry setup script. Use `./run.sh`
-when the local service or `phi-4-mini` may not have been prepared yet.
+when the local service or `qwen3-4b` may not have been prepared yet.
 
 Open **CICY Landscape** from the Streamlit sidebar. The page validates the V4 ZIP and
 shows the known catalog as an interactive three-dimensional PCA projection. It can
@@ -246,13 +246,15 @@ Both `./setup.sh` and `./run.sh` call:
 The Foundry setup script:
 
 - Can be rerun safely.
-- Defaults to the `phi-4-mini` model alias.
+- Defaults to the `qwen3-4b` model alias.
 - Installs a missing Foundry Local CLI through Homebrew on Apple-silicon macOS.
 - Attempts to install the optional Foundry Local Python SDK in `.venv`.
 - Starts or restarts the local service when necessary.
 - Builds the local scientific RAG index when it is missing, downloading the
   configured `qwen3-embedding-0.6b` embedding model on the first build.
-- Downloads and loads `phi-4-mini`.
+- Downloads and loads `qwen3-4b`.
+- Uses the GPU model on Apple-silicon macOS; other platforms keep Foundry's
+  automatic device choice.
 - Reads the current loopback service URL and loaded hardware-specific model ID.
 - Creates `.env` from `.env.example` when needed and updates only the three Foundry
   chat keys, preserving all other settings.
@@ -261,14 +263,20 @@ The resulting values look like this; the port and full model ID are machine-spec
 
 ```dotenv
 FOUNDRY_LOCAL_BASE_URL=http://127.0.0.1:<PORT>
-FOUNDRY_LOCAL_MODEL=<LOADED_PHI_4_MINI_MODEL_ID>
-FOUNDRY_LOCAL_MODEL_ALIAS=phi-4-mini
+FOUNDRY_LOCAL_MODEL=<LOADED_QWEN3_4B_MODEL_ID>
+FOUNDRY_LOCAL_MODEL_ALIAS=qwen3-4b
 ```
 
 To skip Foundry preparation while keeping the rest of project setup enabled:
 
 ```bash
 CY_SCOUT_SKIP_FOUNDRY_LOCAL=1 ./run.sh
+```
+
+The automatic device choice can be overridden explicitly to use the CPU fallback:
+
+```bash
+FOUNDRY_LOCAL_MODEL_DEVICE=CPU ./run.sh
 ```
 
 To prepare Foundry Local but skip only the scientific RAG index build:
@@ -286,15 +294,15 @@ brew tap microsoft/foundrylocal
 brew install foundrylocal
 foundry --version
 foundry service status
-foundry model info phi-4-mini
-foundry model download phi-4-mini
-foundry model load phi-4-mini
+foundry model info qwen3-4b
+foundry model download qwen3-4b --device GPU
+foundry model load qwen3-4b --device GPU
 ```
 
 To open an optional interactive terminal chat with the model:
 
 ```bash
-foundry model run phi-4-mini
+foundry model run qwen3-4b
 ```
 
 Type `/exit` to leave the interactive model session. If the service cannot be
@@ -312,8 +320,8 @@ For a fully manual setup, copy `.env.example` to `.env` and configure:
 
 ```dotenv
 FOUNDRY_LOCAL_BASE_URL=
-FOUNDRY_LOCAL_MODEL=phi-4-mini
-FOUNDRY_LOCAL_MODEL_ALIAS=phi-4-mini
+FOUNDRY_LOCAL_MODEL=qwen3-4b
+FOUNDRY_LOCAL_MODEL_ALIAS=qwen3-4b
 FOUNDRY_LOCAL_EMBEDDING_MODEL=qwen3-embedding-0.6b
 CY_SCOUT_V4_MODEL_PATH=artifacts/models/cy_scout_model_bundle_v4.zip
 CY_SCOUT_V4_LANDSCAPE_PATH=artifacts/models/cy_scout_model_bundle_v4.zip
@@ -331,8 +339,8 @@ local `/v1/models` endpoint:
 
 ```dotenv
 FOUNDRY_LOCAL_BASE_URL=http://127.0.0.1:<YOUR_PORT>
-FOUNDRY_LOCAL_MODEL=<YOUR_LOADED_PHI_4_MINI_MODEL_ID>
-FOUNDRY_LOCAL_MODEL_ALIAS=phi-4-mini
+FOUNDRY_LOCAL_MODEL=<YOUR_LOADED_QWEN3_4B_MODEL_ID>
+FOUNDRY_LOCAL_MODEL_ALIAS=qwen3-4b
 ```
 
 ### Optional Scientific RAG
@@ -382,8 +390,9 @@ shows this deterministic classification separately from the ML predictions.
 The explanation layer sends Foundry Local a bounded, versioned evidence contract:
 deterministic validation and matrix classification, ML predictions and Top-K
 probabilities, plus available similarity/familiarity facts without embeddings or 3D
-coordinates. A deterministic safe draft and explicit required fragments constrain
-the Turkish rendering. Foundry cannot alter stored validation or prediction values.
+coordinates. A deterministic safe draft defines the factual boundary while allowing
+Qwen3-4B to phrase the explanation naturally in Turkish. Foundry cannot alter stored
+validation or prediction values.
 Responses that omit required facts, introduce unknown numbers or citations, or
 overstate ML output are rejected in favor of the deterministic fallback. Analyze
 labels the displayed explanation source.
@@ -399,8 +408,13 @@ general CICY concept questions, the optional local RAG index contributes up to t
 relevant source passages and the UI shows their tracked links. Foundry receives only
 the selected family's
 evidence slice, scope-specific term guide, and an approved safe answer draft instead
-of the complete analysis for every question. If its first response violates the
-semantic contract, one constrained local repair attempt uses that draft. Previous
+of the complete analysis for every question. Simple definitions, identifiers, and
+lookups use Qwen3's direct `/no_think` mode. Questions that ask why, how, for a
+comparison, or for a relationship can use `/think`; internal thinking text is never
+shown and only the final answer is validated. The answer may use natural wording and
+does not need to repeat a fixed disclaimer after every response. If its first
+response violates the semantic contract, one direct local repair attempt uses the
+safe draft. Previous
 turns remain visible in the Streamlit session but are not sent back to Foundry, so
 an earlier topic cannot contaminate the next answer. User questions remain
 untrusted input. The answer cannot change `h11`, `h21`, Euler, matrix

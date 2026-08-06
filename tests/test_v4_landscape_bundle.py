@@ -96,4 +96,4 @@ def test_config_exposes_v4_landscape_path_without_changing_v2_default():
 
     assert config.DEFAULT_V4_LANDSCAPE_PATH.name == "cy_scout_model_bundle_v4.zip"
     assert config.DEFAULT_BUNDLE_PATH.name == "cy_scout_model_bundle.joblib"
-    assert config.DEFAULT_FOUNDRY_CHAT_MODEL == "phi-4-mini"
+    assert config.DEFAULT_FOUNDRY_CHAT_MODEL == "qwen3-4b"

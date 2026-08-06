@@ -5,7 +5,11 @@ import pytest
 
 from cy_scout.domain.matrix_type import classify_cicy_matrix
 from cy_scout.explain.deterministic import build_deterministic_explanation
-from cy_scout.foundry.client import FoundryLocalClient, FoundryUnavailable
+from cy_scout.foundry.client import (
+    FoundryLocalClient,
+    FoundryUnavailable,
+    _final_answer_content,
+)
 from cy_scout.foundry.explainer import (
     explain_outcome_with_foundry_or_fallback,
     explain_with_foundry_or_fallback,
@@ -105,8 +109,9 @@ def test_foundry_receives_only_bounded_evidence_and_reports_source(monkeypatch):
     assert captured["max_tokens"] == 350
     system_prompt = captured["messages"][0]["content"]
     user_prompt = captured["messages"][1]["content"]
-    assert "constrained formatter" in system_prompt
-    assert "If uncertain, copy the safe draft verbatim." in system_prompt
+    assert system_prompt.startswith("/no_think")
+    assert "evidence-grounded science communicator" in system_prompt
+    assert "If uncertain, stay close to the safe draft." in system_prompt
     assert "GÜVENLİ TASLAK:" in user_prompt
     assert "'h11=1'" in user_prompt
     assert "'h21=101'" in user_prompt
@@ -257,10 +262,41 @@ def test_foundry_client_rejects_nonlocal_base_url():
         )
 
 
-def test_foundry_client_defaults_to_phi_4_mini(monkeypatch):
+def test_foundry_client_hides_qwen_thinking_block():
+    content = "<think>Kanıtı değerlendir.</think>\n\nSon yanıt."
+
+    assert _final_answer_content(content) == "Son yanıt."
+
+
+def test_foundry_client_extracts_marked_final_answer_after_plaintext_thinking():
+    content = "Internal reasoning that must stay hidden.\n\nSON_YANIT: Son yanıt."
+
+    assert _final_answer_content(content, require_final_marker=True) == "Son yanıt."
+
+
+def test_foundry_client_accepts_final_xml_marker_for_compatibility():
+    content = "Internal reasoning.\n\n<final>Son yanıt.</final>"
+
+    assert _final_answer_content(content, require_final_marker=True) == "Son yanıt."
+
+
+def test_foundry_client_rejects_unmarked_plaintext_thinking_response():
+    with pytest.raises(FoundryUnavailable, match="final-answer marker"):
+        _final_answer_content(
+            "Internal reasoning.\n\nSon yanıt.",
+            require_final_marker=True,
+        )
+
+
+def test_foundry_client_rejects_incomplete_qwen_thinking_block():
+    with pytest.raises(FoundryUnavailable, match="thinking block"):
+        _final_answer_content("<think>Tamamlanmamış düşünme")
+
+
+def test_foundry_client_defaults_to_qwen3_4b(monkeypatch):
     monkeypatch.setenv("FOUNDRY_LOCAL_BASE_URL", "http://127.0.0.1:5273")
     monkeypatch.delenv("FOUNDRY_LOCAL_MODEL", raising=False)
 
     client = FoundryLocalClient()
 
-    assert client.model == "phi-4-mini"
+    assert client.model == "qwen3-4b"

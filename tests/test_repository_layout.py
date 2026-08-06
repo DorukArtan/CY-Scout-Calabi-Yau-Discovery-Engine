@@ -69,7 +69,7 @@ def test_streamlit_navigation_uses_explicit_branded_page_names():
     assert "streamlit run src/cy_scout/app/streamlit_app.py" in run_script
 
 
-def test_quick_start_prepares_optional_phi_4_mini_foundry_local():
+def test_quick_start_prepares_optional_qwen3_4b_foundry_local():
     foundry_script = (ROOT / "scripts/setup_foundry_local.sh").read_text(
         encoding="utf-8"
     )
@@ -79,9 +79,11 @@ def test_quick_start_prepares_optional_phi_4_mini_foundry_local():
 
     assert "brew tap microsoft/foundrylocal" in foundry_script
     assert "brew install foundrylocal" in foundry_script
-    assert 'FOUNDRY_MODEL_ALIAS="${FOUNDRY_LOCAL_MODEL_ALIAS:-phi-4-mini}"' in (
+    assert 'FOUNDRY_MODEL_ALIAS="${FOUNDRY_LOCAL_MODEL_ALIAS:-qwen3-4b}"' in (
         foundry_script
     )
+    assert 'FOUNDRY_MODEL_DEVICE="GPU"' in foundry_script
+    assert '--device "$FOUNDRY_MODEL_DEVICE"' in foundry_script
     assert 'foundry model download "$FOUNDRY_MODEL_ALIAS"' in foundry_script
     assert 'foundry model load "$FOUNDRY_MODEL_ALIAS"' in foundry_script
     assert "CY_SCOUT_SKIP_FOUNDRY_LOCAL" in foundry_script
@@ -94,5 +96,5 @@ def test_quick_start_prepares_optional_phi_4_mini_foundry_local():
     assert 'write_env_value "FOUNDRY_LOCAL_MODEL"' in foundry_script
     assert "./scripts/setup_foundry_local.sh" in setup_script
     assert "./scripts/setup_foundry_local.sh" in run_script
-    assert "FOUNDRY_LOCAL_MODEL=phi-4-mini" in env_example
-    assert "FOUNDRY_LOCAL_MODEL_ALIAS=phi-4-mini" in env_example
+    assert "FOUNDRY_LOCAL_MODEL=qwen3-4b" in env_example
+    assert "FOUNDRY_LOCAL_MODEL_ALIAS=qwen3-4b" in env_example

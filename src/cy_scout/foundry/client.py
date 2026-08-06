@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -56,8 +57,10 @@ class FoundryLocalClient:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+        thinking_requested = _requests_thinking(messages)
+        request_timeout = 90 if thinking_requested else 60
         try:
-            with urllib.request.urlopen(request, timeout=15) as response:
+            with urllib.request.urlopen(request, timeout=request_timeout) as response:
                 data = json.loads(response.read().decode("utf-8"))
         except (
             OSError,
@@ -75,7 +78,69 @@ class FoundryLocalClient:
             ) from exc
         if not isinstance(content, str) or not content.strip():
             raise FoundryUnavailable("Foundry response content must be non-empty text.")
-        return content.strip()
+        return _final_answer_content(
+            content,
+            require_final_marker=thinking_requested,
+        )
+
+
+def _final_answer_content(
+    content: str,
+    *,
+    require_final_marker: bool = False,
+) -> str:
+    """Hide complete Qwen thinking blocks and return only the final answer."""
+    remaining = content.strip()
+    while re.match(r"^<think>", remaining, flags=re.IGNORECASE):
+        block = re.match(
+            r"^<think>.*?</think>\s*",
+            remaining,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if block is None:
+            raise FoundryUnavailable(
+                "Foundry response ended before the thinking block was complete."
+            )
+        remaining = remaining[block.end() :].strip()
+    final_block = re.search(
+        r"<final>\s*(.*?)\s*</final>\s*$",
+        remaining,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if final_block is not None:
+        remaining = final_block.group(1).strip()
+    else:
+        final_markers = list(
+            re.finditer(
+                r"(?:^|\n)\s*SON_YANIT:\s*",
+                remaining,
+                flags=re.IGNORECASE,
+            )
+        )
+        if final_markers:
+            remaining = remaining[final_markers[-1].end() :].strip()
+    if require_final_marker and final_block is None and not final_markers:
+        raise FoundryUnavailable(
+            "Foundry thinking response did not contain a final-answer marker."
+        )
+    if not remaining:
+        raise FoundryUnavailable("Foundry response did not contain a final answer.")
+    if re.search(r"</?think>", remaining, flags=re.IGNORECASE):
+        raise FoundryUnavailable("Foundry response exposed an unexpected thinking tag.")
+    if re.search(r"</?final>", remaining, flags=re.IGNORECASE):
+        raise FoundryUnavailable("Foundry response exposed an unexpected final tag.")
+    return remaining
+
+
+def _requests_thinking(messages: list[dict]) -> bool:
+    for message in messages:
+        if message.get("role") != "system":
+            continue
+        content = message.get("content")
+        if not isinstance(content, str):
+            continue
+        return content.lstrip().startswith("/think")
+    return False
 
 
 def _is_loopback_host(hostname: str | None) -> bool:

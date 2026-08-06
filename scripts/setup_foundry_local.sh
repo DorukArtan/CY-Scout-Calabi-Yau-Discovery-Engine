@@ -4,7 +4,14 @@ set -u
 PROJECT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$PROJECT_DIR"
 
-FOUNDRY_MODEL_ALIAS="${FOUNDRY_LOCAL_MODEL_ALIAS:-phi-4-mini}"
+FOUNDRY_MODEL_ALIAS="${FOUNDRY_LOCAL_MODEL_ALIAS:-qwen3-4b}"
+if [ -n "${FOUNDRY_LOCAL_MODEL_DEVICE:-}" ]; then
+  FOUNDRY_MODEL_DEVICE="$FOUNDRY_LOCAL_MODEL_DEVICE"
+elif [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ]; then
+  FOUNDRY_MODEL_DEVICE="GPU"
+else
+  FOUNDRY_MODEL_DEVICE="Auto"
+fi
 
 warn() {
   printf 'Foundry Local warning: %s\n' "$1" >&2
@@ -98,13 +105,15 @@ prepare_scientific_rag() {
 resolve_loaded_model_id() {
   endpoint="$1"
   alias="$2"
-  "$PROJECT_DIR/.venv/bin/python" - "$endpoint" "$alias" <<'PY'
+  device="$3"
+  "$PROJECT_DIR/.venv/bin/python" - "$endpoint" "$alias" "$device" <<'PY'
 import json
 import sys
 import urllib.request
 
 endpoint = sys.argv[1].rstrip("/")
 alias = sys.argv[2]
+device = sys.argv[3].lower()
 with urllib.request.urlopen(f"{endpoint}/v1/models", timeout=5) as response:
     payload = json.load(response)
 model_ids = [
@@ -113,10 +122,21 @@ model_ids = [
     if isinstance(item, dict) and isinstance(item.get("id"), str)
 ]
 normalized_alias = alias.lower()
+device_token = f"-{device}" if device in {"cpu", "gpu", "npu"} else None
 selected = next(
     (model_id for model_id in model_ids if model_id.lower() == normalized_alias),
     None,
 )
+if selected is None and device_token is not None:
+    selected = next(
+        (
+            model_id
+            for model_id in model_ids
+            if normalized_alias in model_id.lower()
+            and device_token in model_id.lower()
+        ),
+        None,
+    )
 if selected is None:
     selected = next(
         (model_id for model_id in model_ids if normalized_alias in model_id.lower()),
@@ -138,7 +158,7 @@ if ! install_foundry_cli; then
   exit 0
 fi
 
-echo "Preparing Foundry Local model '$FOUNDRY_MODEL_ALIAS'..."
+echo "Preparing Foundry Local model '$FOUNDRY_MODEL_ALIAS' on $FOUNDRY_MODEL_DEVICE..."
 if ! foundry service start; then
   if ! foundry service restart; then
     warn "the local service could not be started."
@@ -146,14 +166,14 @@ if ! foundry service start; then
   fi
 fi
 
-if ! foundry model download "$FOUNDRY_MODEL_ALIAS"; then
+if ! foundry model download "$FOUNDRY_MODEL_ALIAS" --device "$FOUNDRY_MODEL_DEVICE"; then
   warn "model download failed; deterministic explanations remain available."
   exit 0
 fi
 
 prepare_scientific_rag
 
-if ! foundry model load "$FOUNDRY_MODEL_ALIAS"; then
+if ! foundry model load "$FOUNDRY_MODEL_ALIAS" --device "$FOUNDRY_MODEL_DEVICE"; then
   warn "the model could not be loaded; it may already be active."
 fi
 
@@ -166,7 +186,13 @@ if [ -z "$endpoint" ]; then
 fi
 
 loaded_model_id="$FOUNDRY_MODEL_ALIAS"
-if resolved_model_id="$(resolve_loaded_model_id "$endpoint" "$FOUNDRY_MODEL_ALIAS" 2>/dev/null)"; then
+if resolved_model_id="$(
+  resolve_loaded_model_id \
+    "$endpoint" \
+    "$FOUNDRY_MODEL_ALIAS" \
+    "$FOUNDRY_MODEL_DEVICE" \
+    2>/dev/null
+)"; then
   loaded_model_id="$resolved_model_id"
 fi
 

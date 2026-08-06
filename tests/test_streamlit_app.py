@@ -92,7 +92,8 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert 'ANALYSIS_QA_HISTORY_KEY = "cy_analysis_qa_history"' in source
     assert "FoundryLocalClient()" in source
     assert "Foundry Local henüz yapılandırılmamış" in source
-    assert "Foundry Local yapılandırması hazır · phi-4-mini" in source
+    assert "Foundry Local yapılandırması hazır · " in source
+    assert "DEFAULT_FOUNDRY_CHAT_MODEL" in source
     assert 'key="cy-analysis-qa"' in source
     assert 'st.form("cy-analysis-question-form"' in source
     assert 'st.chat_message("user")' in source
