@@ -46,15 +46,9 @@ CY-Scout is a local research-oriented Python MVP for analyzing CICY-style Calabi
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <strong>Grounded local explanation</strong><br><br>
-      Present verified analysis evidence through Foundry Local without allowing it to alter predictions.
-      <br><br>
-      <img src="docs/screenshots/foundry-explanation.png" alt="Foundry Local grounded CY-Scout explanation">
-    </td>
-    <td width="50%" valign="top">
+    <td colspan="2" valign="top">
       <strong>Ask about the current analysis</strong><br><br>
-      Ask bounded follow-up questions using only the evidence produced for the current matrix.
+      Analyze returns its deterministic explanation immediately; Foundry Local is reserved for bounded follow-up questions using only the evidence produced for the current matrix.
       <br><br>
       <img src="docs/screenshots/foundry-analysis-qa.png" alt="Foundry Local analysis question and answer">
     </td>
@@ -125,7 +119,8 @@ before starting Streamlit:
 The setup is reusable: existing verified artifacts and installed components are
 reused on later runs. Foundry Local remains optional and failure-safe. If its CLI,
 service, model download, or optional Python SDK cannot be prepared, CY-Scout still
-starts and uses deterministic fallback explanations.
+starts with deterministic analysis explanations; only the optional Q&A is
+unavailable.
 
 To skip the optional Foundry preparation explicitly:
 
@@ -329,9 +324,10 @@ CY_SCOUT_RAG_MANIFEST_PATH=knowledge/sources.json
 CY_SCOUT_RAG_INDEX_PATH=artifacts/indexes/scientific_rag.sqlite3
 ```
 
-Foundry Local is optional and restricted to a loopback HTTP(S) endpoint. If it is
-not configured, unavailable, or returns an explanation outside the evidence
-contract, CY-Scout uses deterministic fallback explanations.
+Foundry Local is optional and restricted to a loopback HTTP(S) endpoint. Analyze
+always uses the deterministic explanation path, so prediction results do not wait
+for text generation. Foundry Local is called only when the user submits a question
+in the analysis Q&A section.
 
 For manual configuration, use the service root from `foundry service status`
 without `/v1` or `/openai/status` and the exact loaded model ID reported by the
@@ -387,15 +383,11 @@ Otherwise it returns a structural description containing the ambient product,
 codimension, and polynomial multi-degrees. Invalid matrices receive no type. Analyze
 shows this deterministic classification separately from the ML predictions.
 
-The explanation layer sends Foundry Local a bounded, versioned evidence contract:
-deterministic validation and matrix classification, ML predictions and Top-K
-probabilities, plus available similarity/familiarity facts without embeddings or 3D
-coordinates. A deterministic safe draft defines the factual boundary while allowing
-Qwen3-4B to phrase the explanation naturally in Turkish. Foundry cannot alter stored
-validation or prediction values.
-Responses that omit required facts, introduce unknown numbers or citations, or
-overstate ML output are rejected in favor of the deterministic fallback. Analyze
-labels the displayed explanation source.
+Analyze builds its explanation deterministically from validation, matrix
+classification, ML predictions, Top-K probabilities, and available
+similarity/familiarity facts. This keeps the result path fast and prevents language
+generation from altering stored validation or prediction values. Foundry Local is
+reserved for follow-up questions about the completed analysis.
 
 Every valid explained analysis shows a **Bu analiz hakkında sor** section. The
 section reports whether Foundry Local is configured; unavailable requests return a

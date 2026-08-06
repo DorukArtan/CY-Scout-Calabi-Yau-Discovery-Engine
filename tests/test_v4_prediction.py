@@ -364,10 +364,10 @@ def test_requested_landscape_context_is_available_to_explanation(
     def explain(result, classification):
         captured["familiarity"] = result.landscape_familiarity
         captured["classification"] = classification
-        return SimpleNamespace(text="Yerel açıklama", source="deterministic")
+        return "Deterministik açıklama"
 
     monkeypatch.setattr(
-        "cy_scout.models.predict.explain_outcome_with_foundry_or_fallback",
+        "cy_scout.models.predict.build_deterministic_explanation",
         explain,
     )
 
@@ -381,5 +381,5 @@ def test_requested_landscape_context_is_available_to_explanation(
 
     assert captured["familiarity"] == familiarity
     assert captured["classification"].pattern_id == "quintic"
-    assert result.explanation == "Yerel açıklama"
+    assert result.explanation == "Deterministik açıklama"
     assert result.explanation_source == "deterministic"

@@ -459,20 +459,10 @@ if result is not None and not results_are_stale:
             with st.container(key="cy-result-explanation"):
                 st.html(result_header_html("Açıklama", "06"))
                 if result.explanation_source is not None:
-                    explanation_label, explanation_tone = {
-                        "foundry_local": (
-                            "Açıklama kaynağı · Foundry Local",
-                            "positive",
-                        ),
-                        "deterministic": (
-                            "Açıklama kaynağı · Deterministik açıklama",
-                            "neutral",
-                        ),
-                    }[result.explanation_source]
                     st.html(
                         status_pill_html(
-                            explanation_label,
-                            tone=explanation_tone,
+                            "Açıklama kaynağı · Deterministik açıklama",
+                            tone="neutral",
                         )
                     )
                 st.html(

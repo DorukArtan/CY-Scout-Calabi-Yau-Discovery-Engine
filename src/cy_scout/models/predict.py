@@ -9,7 +9,7 @@ from cy_scout.domain.matrix_type import (
     MatrixTypeClassification,
     classify_cicy_matrix,
 )
-from cy_scout.foundry.explainer import explain_outcome_with_foundry_or_fallback
+from cy_scout.explain.deterministic import build_deterministic_explanation
 from cy_scout.landscape import (
     LandscapeFamiliarityError,
     LandscapeNeighborError,
@@ -295,9 +295,5 @@ def _attach_explanation(
     result: PredictionResult,
     classification: MatrixTypeClassification,
 ) -> None:
-    outcome = explain_outcome_with_foundry_or_fallback(
-        result,
-        classification,
-    )
-    result.explanation = outcome.text
-    result._set_explanation_source(outcome.source)
+    result.explanation = build_deterministic_explanation(result, classification)
+    result._set_explanation_source("deterministic")

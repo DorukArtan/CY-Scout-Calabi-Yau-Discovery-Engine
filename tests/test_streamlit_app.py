@@ -78,7 +78,7 @@ def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():
     assert 'key="cy-result-matrix-type"' in source
     assert "matrix_type_card_html(matrix_classification)" in source
     assert "result.explanation_source" in source
-    assert "Açıklama kaynağı · Foundry Local" in source
+    assert "Açıklama kaynağı · Foundry Local" not in source
     assert "Açıklama kaynağı · Deterministik açıklama" in source
     assert "build_explanation_sections" in source
     assert "explanation_cards_html" in source

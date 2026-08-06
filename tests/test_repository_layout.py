@@ -66,6 +66,9 @@ def test_streamlit_navigation_uses_explicit_branded_page_names():
     assert 'title="CY-Scout"' in source
     assert 'title="CICY Landscape"' in source
     assert "st.navigation([analysis_page, landscape_page]" in source
+    assert 'export PYTHONPATH="$ROOT_DIR/src${PYTHONPATH:+:$PYTHONPATH}"' in (
+        run_script
+    )
     assert "streamlit run src/cy_scout/app/streamlit_app.py" in run_script
 
 
@@ -96,5 +99,8 @@ def test_quick_start_prepares_optional_qwen3_4b_foundry_local():
     assert 'write_env_value "FOUNDRY_LOCAL_MODEL"' in foundry_script
     assert "./scripts/setup_foundry_local.sh" in setup_script
     assert "./scripts/setup_foundry_local.sh" in run_script
+    assert 'export PYTHONPATH="$ROOT_DIR/src${PYTHONPATH:+:$PYTHONPATH}"' in (
+        setup_script
+    )
     assert "FOUNDRY_LOCAL_MODEL=qwen3-4b" in env_example
     assert "FOUNDRY_LOCAL_MODEL_ALIAS=qwen3-4b" in env_example
