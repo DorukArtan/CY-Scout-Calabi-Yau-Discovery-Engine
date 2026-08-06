@@ -75,6 +75,26 @@ install_foundry_cli() {
   fi
 }
 
+prepare_scientific_rag() {
+  if [ "${CY_SCOUT_SKIP_RAG_BUILD:-0}" = "1" ]; then
+    echo "Skipping optional scientific RAG index setup."
+    return 0
+  fi
+  if [ ! -x "$PROJECT_DIR/.venv/bin/cy-scout" ]; then
+    warn "CY-Scout CLI is unavailable; the scientific RAG index was not built."
+    return 0
+  fi
+  if "$PROJECT_DIR/.venv/bin/cy-scout" rag-status >/dev/null 2>&1; then
+    echo "Reusing the existing scientific RAG index."
+    return 0
+  fi
+
+  echo "Building the optional scientific RAG index..."
+  if ! "$PROJECT_DIR/.venv/bin/cy-scout" rag-build; then
+    warn "scientific RAG setup failed; bounded Foundry Q&A remains available."
+  fi
+}
+
 resolve_loaded_model_id() {
   endpoint="$1"
   alias="$2"
@@ -130,6 +150,8 @@ if ! foundry model download "$FOUNDRY_MODEL_ALIAS"; then
   warn "model download failed; deterministic explanations remain available."
   exit 0
 fi
+
+prepare_scientific_rag
 
 if ! foundry model load "$FOUNDRY_MODEL_ALIAS"; then
   warn "the model could not be loaded; it may already be active."

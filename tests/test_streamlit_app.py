@@ -1,6 +1,6 @@
 from pathlib import Path
 
-APP_PATH = Path("src/cy_scout/app/streamlit_app.py")
+APP_PATH = Path("src/cy_scout/app/analysis_page.py")
 
 
 def test_prediction_page_uses_visual_system_and_preserves_analysis_contract():

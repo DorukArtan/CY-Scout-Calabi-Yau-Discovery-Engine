@@ -115,9 +115,12 @@ before starting Streamlit:
 2. Downloads the official V4 model bundle and verifies its pinned SHA-256 checksum.
 3. Runs `scripts/setup_foundry_local.sh`.
 4. On Apple-silicon macOS, installs a missing Foundry Local CLI through Homebrew.
-5. Starts the Foundry Local service, downloads and loads `phi-4-mini`, resolves its
+5. Starts the Foundry Local service and downloads `phi-4-mini` when needed.
+6. Builds the optional scientific RAG index with the configured embedding model when
+   the index does not already exist.
+7. Loads `phi-4-mini`, resolves its
    hardware-specific model ID, and writes the local connection settings to `.env`.
-6. Starts the Streamlit application.
+8. Starts the Streamlit application.
 
 The setup is reusable: existing verified artifacts and installed components are
 reused on later runs. Foundry Local remains optional and failure-safe. If its CLI,
@@ -247,6 +250,8 @@ The Foundry setup script:
 - Installs a missing Foundry Local CLI through Homebrew on Apple-silicon macOS.
 - Attempts to install the optional Foundry Local Python SDK in `.venv`.
 - Starts or restarts the local service when necessary.
+- Builds the local scientific RAG index when it is missing, downloading the
+  configured `qwen3-embedding-0.6b` embedding model on the first build.
 - Downloads and loads `phi-4-mini`.
 - Reads the current loopback service URL and loaded hardware-specific model ID.
 - Creates `.env` from `.env.example` when needed and updates only the three Foundry
@@ -264,6 +269,12 @@ To skip Foundry preparation while keeping the rest of project setup enabled:
 
 ```bash
 CY_SCOUT_SKIP_FOUNDRY_LOCAL=1 ./run.sh
+```
+
+To prepare Foundry Local but skip only the scientific RAG index build:
+
+```bash
+CY_SCOUT_SKIP_RAG_BUILD=1 ./run.sh
 ```
 
 ### Manual installation
@@ -331,7 +342,9 @@ The controlled RAG layer is separate from the V4 prediction model and its
 only to retrieve relevant passages from the tracked source allowlist in
 `knowledge/sources.json`; it cannot change predictions or 3D coordinates.
 
-Install the optional Microsoft SDK and build the local index once:
+The normal `./setup.sh` and `./run.sh` flows install the optional Microsoft SDK and
+build this index automatically when it is missing. The same operations can be run
+or inspected manually with:
 
 ```bash
 .venv/bin/python -m pip install -e ".[rag]"
@@ -339,12 +352,16 @@ Install the optional Microsoft SDK and build the local index once:
 .venv/bin/cy-scout rag-status
 ```
 
-The first build may download and load the configured
+The first automatic or manual build may download and load the configured
 `qwen3-embedding-0.6b` model. If that alias is not available for the machine's
 Foundry catalog, set `FOUNDRY_LOCAL_EMBEDDING_MODEL` to the embedding alias reported
 locally and rebuild the index. The generated SQLite index remains local under
 `artifacts/indexes/` and is ignored by Git; the small project-authored summaries and
 their public HTTPS source links remain reviewable in the repository.
+
+Existing valid indexes are reused on later application launches. Delete the local
+index or run `cy-scout rag-build` manually when the tracked scientific summaries or
+embedding configuration intentionally changes.
 
 RAG is used only for supported scientific concept questions. Matrix recommendations
 remain refused, retrieved text is treated as untrusted data, URLs are never supplied

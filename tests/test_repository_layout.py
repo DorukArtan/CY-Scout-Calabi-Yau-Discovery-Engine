@@ -56,6 +56,19 @@ def test_quick_start_scripts_are_executable():
         assert script.stat().st_mode & 0o111
 
 
+def test_streamlit_navigation_uses_explicit_branded_page_names():
+    launcher = ROOT / "src/cy_scout/app/streamlit_app.py"
+    run_script = (ROOT / "run.sh").read_text(encoding="utf-8")
+    source = launcher.read_text(encoding="utf-8")
+
+    assert launcher.is_file()
+    assert '"analysis_page.py"' in source
+    assert 'title="CY-Scout"' in source
+    assert 'title="CICY Landscape"' in source
+    assert "st.navigation([analysis_page, landscape_page]" in source
+    assert "streamlit run src/cy_scout/app/streamlit_app.py" in run_script
+
+
 def test_quick_start_prepares_optional_phi_4_mini_foundry_local():
     foundry_script = (ROOT / "scripts/setup_foundry_local.sh").read_text(
         encoding="utf-8"
@@ -72,6 +85,10 @@ def test_quick_start_prepares_optional_phi_4_mini_foundry_local():
     assert 'foundry model download "$FOUNDRY_MODEL_ALIAS"' in foundry_script
     assert 'foundry model load "$FOUNDRY_MODEL_ALIAS"' in foundry_script
     assert "CY_SCOUT_SKIP_FOUNDRY_LOCAL" in foundry_script
+    assert "CY_SCOUT_SKIP_RAG_BUILD" in foundry_script
+    assert '"$PROJECT_DIR/.venv/bin/cy-scout" rag-status' in foundry_script
+    assert '"$PROJECT_DIR/.venv/bin/cy-scout" rag-build' in foundry_script
+    assert "Reusing the existing scientific RAG index." in foundry_script
     assert "deterministic explanations remain available" in foundry_script
     assert 'write_env_value "FOUNDRY_LOCAL_BASE_URL"' in foundry_script
     assert 'write_env_value "FOUNDRY_LOCAL_MODEL"' in foundry_script
