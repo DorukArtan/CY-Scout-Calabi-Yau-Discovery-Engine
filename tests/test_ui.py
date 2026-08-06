@@ -4,8 +4,10 @@ from pathlib import Path
 import pytest
 
 from cy_scout.app import ui
+from cy_scout.app.analysis_explanation import ExplanationSection
 from cy_scout.app.ui import (
     confidence_bar_html,
+    explanation_cards_html,
     matrix_type_card_html,
     metric_row_html,
     result_header_html,
@@ -54,7 +56,7 @@ def test_top_k_card_renders_dynamic_count_order_and_accessible_probabilities():
         [(9, 0.20), (10, 0.52), (11, 0.28)],
     )
 
-    assert "Top 3 candidates" in markup
+    assert "Top 3 aday" in markup
     assert markup.count('role="listitem"') == 3
     assert markup.index("h11 = 9") < markup.index("h11 = 10") < markup.index("h11 = 11")
     assert "52.0%" in markup
@@ -62,7 +64,7 @@ def test_top_k_card_renders_dynamic_count_order_and_accessible_probabilities():
     assert "width: 52.0%" in markup
     assert (
         '<span class="cy-top-k__value">h11 = 10</span>'
-        '<span class="cy-top-k__selected">Selected</span>'
+        '<span class="cy-top-k__selected">Seçilen</span>'
     ) in markup
     assert markup.count("cy-top-k__selected") == 1
 
@@ -72,15 +74,15 @@ def test_top_k_card_uses_actual_count_and_escapes_target():
 
     assert "<h21>" not in markup
     assert "&lt;h21&gt;" in markup
-    assert "Top 1 candidate" in markup
+    assert "Top 1 aday" in markup
     assert markup.count('role="listitem"') == 1
 
 
 def test_top_k_card_renders_empty_state_without_progressbar():
     markup = render_top_k_card("h21", 83, [])
 
-    assert "Top 0 candidates" in markup
-    assert "No candidates available." in markup
+    assert "Top 0 aday" in markup
+    assert "Aday bulunmuyor." in markup
     assert 'role="progressbar"' not in markup
 
 
@@ -95,10 +97,10 @@ def test_matrix_type_card_renders_exact_named_pattern_and_source():
 
     markup = matrix_type_card_html(classification)
 
-    assert "Exact configuration-pattern match" in markup
+    assert "Tam konfigürasyon deseni eşleşmesi" in markup
     assert "Quintic" in markup
     assert "P^4" in markup
-    assert "Codimension" in markup
+    assert "Kodimensiyon" in markup
     assert "(5)" in markup
     assert "Quintic threefold" in markup
     assert classification.reference_url in markup
@@ -111,11 +113,11 @@ def test_matrix_type_card_renders_structural_fallback_without_invented_source():
 
     markup = matrix_type_card_html(classification)
 
-    assert "Structural description" in markup
-    assert "Unnamed CICY-style configuration" in markup
+    assert "Yapısal tanım" in markup
+    assert "Adlandırılmamış CICY-tipi konfigürasyon" in markup
     assert "P^1 × P^2 × P^2" in markup
     assert "(1, 2, 1), (1, 1, 2)" in markup
-    assert "No verified named pattern matched" in markup
+    assert "Doğrulanmış adlandırılmış bir konfigürasyon deseni eşleşmedi" in markup
     assert "<a " not in markup
 
 
@@ -124,9 +126,9 @@ def test_matrix_type_card_renders_invalid_state_without_assigning_a_type():
 
     markup = matrix_type_card_html(classification)
 
-    assert "Classification unavailable" in markup
-    assert "No matrix type assigned" in markup
-    assert "deterministic CICY validation failed" in markup
+    assert "Sınıflandırma kullanılamıyor" in markup
+    assert "Matris tipi atanmadı" in markup
+    assert "Deterministik doğrulama geçilmedi" in markup
     assert "Expected complex dimension 3" in markup
     assert "cy-matrix-type--invalid" in markup
 
@@ -134,6 +136,25 @@ def test_matrix_type_card_renders_invalid_state_without_assigning_a_type():
 def test_status_and_header_helpers_escape_labels():
     assert "&lt;unsafe&gt;" in status_pill_html("<unsafe>", tone="positive")
     assert "&lt;unsafe&gt;" in result_header_html("<unsafe>", "01")
+
+
+def test_explanation_cards_are_structured_and_escape_dynamic_copy():
+    markup = explanation_cards_html(
+        (
+            ExplanationSection("summary", "Sonuç özeti", "h11=1"),
+            ExplanationSection(
+                "boundary",
+                "Bilimsel sınır",
+                "<script>unsafe</script>",
+            ),
+        )
+    )
+
+    assert 'aria-label="Açıklama özeti"' in markup
+    assert "cy-explanation-card--summary" in markup
+    assert "cy-explanation-card--boundary" in markup
+    assert "<script>" not in markup
+    assert "&lt;script&gt;unsafe&lt;/script&gt;" in markup
 
 
 def test_local_stylesheet_contains_tokens_motion_and_reduced_motion():
@@ -166,6 +187,7 @@ def test_local_stylesheet_restores_contrast_and_branded_form_controls():
 def test_streamlit_theme_matches_visual_tokens():
     config = tomllib.loads(Path(".streamlit/config.toml").read_text(encoding="utf-8"))
 
+    assert config["client"]["toolbarMode"] == "viewer"
     assert config["theme"]["primaryColor"].lower() == "#48c8e8"
     assert config["theme"]["backgroundColor"].lower() == "#07101a"
     assert config["theme"]["secondaryBackgroundColor"].lower() == "#0d1925"

@@ -255,3 +255,12 @@ def test_foundry_client_rejects_nonlocal_base_url():
             base_url="https://api.example.com",
             model="example-model",
         )
+
+
+def test_foundry_client_defaults_to_phi_4_mini(monkeypatch):
+    monkeypatch.setenv("FOUNDRY_LOCAL_BASE_URL", "http://127.0.0.1:5273")
+    monkeypatch.delenv("FOUNDRY_LOCAL_MODEL", raising=False)
+
+    client = FoundryLocalClient()
+
+    assert client.model == "phi-4-mini"

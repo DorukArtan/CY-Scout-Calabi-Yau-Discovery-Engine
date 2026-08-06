@@ -5,9 +5,21 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from cy_scout.app.analysis_explanation import build_explanation_sections
+from cy_scout.app.analysis_state import (
+    LANDSCAPE_HANDOFF_KEY,
+    LandscapeHandoff,
+    matrix_input_changed,
+)
 from cy_scout.app.landscape_plot import LandscapeQueryPoint, build_landscape_figure
+from cy_scout.app.matrix_input import (
+    QUICK_MATRIX_PRESET_IDS,
+    VERIFIED_MATRIX_PRESETS,
+    matrix_preset,
+)
 from cy_scout.app.ui import (
     confidence_bar_html,
+    explanation_cards_html,
     inject_global_styles,
     matrix_type_card_html,
     metric_row_html,
@@ -21,6 +33,7 @@ from cy_scout.domain.matrix_type import (
     MatrixTypeClassification,
     classify_cicy_matrix,
 )
+from cy_scout.foundry.client import FoundryLocalClient, FoundryUnavailable
 from cy_scout.foundry.qa import (
     MAX_QUESTION_LENGTH,
     AnalysisQATurn,
@@ -33,6 +46,10 @@ from cy_scout.schemas import PredictionResult
 ANALYSIS_RESULT_KEY = "cy_analysis_result"
 ANALYSIS_CLASSIFICATION_KEY = "cy_analysis_classification"
 ANALYSIS_QA_HISTORY_KEY = "cy_analysis_qa_history"
+ANALYZED_MATRIX_INPUT_KEY = "cy_analyzed_matrix_input"
+MATRIX_INPUT_KEY = "cy_matrix_input"
+MATRIX_PRESET_SELECT_KEY = "cy_matrix_preset_select"
+DEFAULT_MATRIX_TEXT = "[[3,0,1],[0,3,1]]"
 MAX_STORED_QA_TURNS = 12
 
 
@@ -47,12 +64,30 @@ def _render_analysis_qa(
     classification: MatrixTypeClassification | None,
 ) -> None:
     with st.container(key="cy-analysis-qa"):
-        st.html(result_header_html("Ask about this analysis", "07"))
+        st.html(result_header_html("Bu analiz hakkında sor", "07"))
         st.caption(
             "Yanıtlar yalnızca mevcut analiz kanıtına dayanır. Foundry Local "
             "tahminleri değiştiremez; açıklamalar bilgilendirme amaçlıdır ve "
             "matematiksel kanıt yerine geçmez."
         )
+        try:
+            FoundryLocalClient()
+        except FoundryUnavailable:
+            st.warning(
+                "Foundry Local henüz yapılandırılmamış. `./setup.sh` veya "
+                "`./scripts/setup_foundry_local.sh` çalıştırıldığında bu alan "
+                "phi-4-mini ile etkinleşir."
+            )
+        else:
+            st.html(
+                status_pill_html(
+                    "Foundry Local yapılandırması hazır · phi-4-mini",
+                    tone="positive",
+                )
+            )
+            st.caption(
+                "Yerel servis erişimi, soru gönderildiğinde yeniden kontrol edilir."
+            )
         history: list[AnalysisQATurn] = st.session_state.setdefault(
             ANALYSIS_QA_HISTORY_KEY,
             [],
@@ -62,9 +97,9 @@ def _render_analysis_qa(
                 st.write(turn.question)
             with st.chat_message("assistant"):
                 st.write(turn.answer)
-                st.caption("Source · Foundry Local")
+                st.caption("Kaynak · Foundry Local")
                 if turn.references:
-                    with st.expander("Scientific RAG sources"):
+                    with st.expander("Bilimsel RAG kaynakları"):
                         for reference in turn.references:
                             st.markdown(
                                 f"- [{reference.title}]({reference.url}) · "
@@ -73,12 +108,12 @@ def _render_analysis_qa(
 
         with st.form("cy-analysis-question-form", clear_on_submit=True):
             question = st.text_input(
-                "Question about this analysis",
+                "Bu analiz hakkındaki sorun",
                 max_chars=MAX_QUESTION_LENGTH,
                 placeholder="Örn. Top-K sonuçları ne anlama geliyor?",
             )
             submitted = st.form_submit_button(
-                "Ask Foundry Local",
+                "Foundry Local'a sor",
                 width="stretch",
             )
         if submitted:
@@ -112,7 +147,7 @@ def _render_analysis_qa(
                     st.rerun()
 
         if history and st.button(
-            "Clear questions",
+            "Soruları temizle",
             key="cy-clear-analysis-questions",
         ):
             st.session_state[ANALYSIS_QA_HISTORY_KEY] = []
@@ -125,32 +160,100 @@ inject_global_styles()
 with st.container(key="cy-prediction-shell"):
     st.title("CY-Scout")
     st.caption(
-        "Configuration-matrix validation and model-assisted Hodge number exploration."
+        "Konfigürasyon matrisi doğrulaması ve model destekli Hodge sayısı keşfi."
     )
 
 result: PredictionResult | None = st.session_state.get(ANALYSIS_RESULT_KEY)
 matrix_classification: MatrixTypeClassification | None = st.session_state.get(
     ANALYSIS_CLASSIFICATION_KEY
 )
+st.session_state.setdefault(MATRIX_INPUT_KEY, DEFAULT_MATRIX_TEXT)
 with st.container(key="cy-input-workspace"):
-    st.html(result_header_html("Configuration matrix", "INPUT"))
+    st.html(result_header_html("Konfigürasyon matrisi", "GİRİŞ"))
+    landscape_handoff = st.session_state.get(LANDSCAPE_HANDOFF_KEY)
+    if isinstance(landscape_handoff, LandscapeHandoff):
+        st.info(
+            f"Landscape’den CICY {landscape_handoff.cicy_id} seçildi "
+            f"(h11={landscape_handoff.h11}, h21={landscape_handoff.h21}; "
+            f"matris boyutu {landscape_handoff.matrix_shape[0]} × "
+            f"{landscape_handoff.matrix_shape[1]}). Model paketi tam "
+            "konfigürasyon değerlerini içermediği için matris otomatik "
+            "doldurulamadı; analiz etmek istediğin matrisi aşağıya gir."
+        )
+    with st.container(key="cy-matrix-presets"):
+        st.markdown("**Örnekle başla**")
+        st.caption(
+            "Doğrulanmış bir CICY örneğini giriş alanına aktar; analiz yalnızca "
+            "sen başlattığında çalışır."
+        )
+        preset_columns = st.columns(len(QUICK_MATRIX_PRESET_IDS))
+        for preset_column, preset_id in zip(
+            preset_columns,
+            QUICK_MATRIX_PRESET_IDS,
+            strict=True,
+        ):
+            preset = matrix_preset(preset_id)
+            with preset_column:
+                if st.button(
+                    preset.label,
+                    key=f"cy-use-preset-{preset.preset_id}",
+                    width="stretch",
+                ):
+                    st.session_state[MATRIX_INPUT_KEY] = preset.matrix_text
+                    st.session_state[LANDSCAPE_HANDOFF_KEY] = None
+
+        with st.expander("Tüm doğrulanmış örnekler"):
+            preset_options = {
+                preset.preset_id: preset for preset in VERIFIED_MATRIX_PRESETS
+            }
+            selected_preset_id = st.selectbox(
+                "Örnek matris",
+                options=list(preset_options),
+                format_func=lambda preset_id: preset_options[preset_id].label,
+                key=MATRIX_PRESET_SELECT_KEY,
+            )
+            if st.button(
+                "Seçili örneği kullan",
+                key="cy-use-selected-preset",
+                width="stretch",
+            ):
+                st.session_state[MATRIX_INPUT_KEY] = preset_options[
+                    selected_preset_id
+                ].matrix_text
+                st.session_state[LANDSCAPE_HANDOFF_KEY] = None
+
+        st.caption(
+            "Giriş biçimi · JSON listesi kullan veya her satırı boşluklarla ayır. "
+            "Örnek: [[3,0,1],[0,3,1]]"
+        )
     matrix_text = st.text_area(
-        "Matrix input",
-        value="[[3,0,1],[0,3,1]]",
+        "Matris girişi",
+        key=MATRIX_INPUT_KEY,
         height=170,
     )
     explanation_column, top_k_column = st.columns([1, 1])
     with explanation_column:
-        include_explanation = st.checkbox("Include explanation", value=True)
+        include_explanation = st.checkbox("Açıklamayı dahil et", value=True)
     with top_k_column:
         top_k = st.slider(
-            "Result count (Top K / neighbors)",
+            "Sonuç sayısı (Top-K / komşular)",
             min_value=1,
             max_value=10,
             value=3,
         )
 
-    if st.button("Analyze", type="primary", width="stretch"):
+    results_are_stale = result is not None and matrix_input_changed(
+        matrix_text,
+        st.session_state.get(ANALYZED_MATRIX_INPUT_KEY),
+    )
+    if results_are_stale:
+        st.info(
+            "Matris değiştirildi. Güncel sonuçları görmek için yeniden analiz et."
+        )
+
+    analyze_button_label = "Yeniden analiz et" if results_are_stale else "Analiz et"
+    if st.button(analyze_button_label, type="primary", width="stretch"):
+        st.session_state[LANDSCAPE_HANDOFF_KEY] = None
         result = None
         matrix_classification = None
         st.session_state[ANALYSIS_RESULT_KEY] = None
@@ -174,9 +277,11 @@ with st.container(key="cy-input-workspace"):
                 st.session_state[ANALYSIS_CLASSIFICATION_KEY] = (
                     matrix_classification
                 )
+                st.session_state[ANALYZED_MATRIX_INPUT_KEY] = matrix_text
+                results_are_stale = False
                 status.update(label="Analysis is ready.", state="complete")
 
-if result is not None:
+if result is not None and not results_are_stale:
     with st.container(key="cy-analysis-results"):
         with st.container(key="cy-result-validation"):
             st.html(result_header_html("Validation", "01"))
@@ -202,12 +307,12 @@ if result is not None:
 
         if matrix_classification is not None:
             with st.container(key="cy-result-matrix-type"):
-                st.html(result_header_html("Matrix classification", "02"))
+                st.html(result_header_html("Matris sınıflandırması", "02"))
                 st.html(matrix_type_card_html(matrix_classification))
 
         if result.h11 and result.h21:
             with st.container(key="cy-result-predictions"):
-                st.html(result_header_html("Predictions", "03"))
+                st.html(result_header_html("Tahminler", "03"))
                 h11_column, h21_column, euler_column = st.columns(3)
                 with h11_column:
                     st.html(metric_row_html("h11", result.h11.prediction))
@@ -220,14 +325,14 @@ if result is not None:
                 with h11_confidence:
                     st.html(
                         confidence_bar_html(
-                            "h11 confidence",
+                            "h11 model güveni",
                             result.h11.confidence,
                         )
                     )
                 with h21_confidence:
                     st.html(
                         confidence_bar_html(
-                            "h21 confidence",
+                            "h21 model güveni",
                             result.h21.confidence,
                         )
                     )
@@ -259,7 +364,7 @@ if result is not None:
 
             if result.landscape_position is not None:
                 with st.container(key="cy-query-landscape"):
-                    st.html(result_header_html("3D Landscape Position", "04"))
+                    st.html(result_header_html("3B Landscape konumu", "04"))
                     st.caption(
                         "Model embeddinginin 3B PCA projeksiyonu; fiziksel uzay, "
                         "modül uzayı veya matematiksel kanıt değildir."
@@ -294,32 +399,31 @@ if result is not None:
                             config={"displaylogo": False, "scrollZoom": True},
                         )
                     except Exception as exc:
-                        st.warning(f"3B landscape could not be rendered: {exc}")
+                        st.warning(f"3B Landscape görselleştirilemedi: {exc}")
 
                     familiarity = result.landscape_familiarity
                     if familiarity is not None and familiarity.label == "outside":
                         st.warning(
-                            "This matrix lies beyond the p99 reference-distance "
-                            "threshold, so its ML prediction should be treated "
-                            "with additional caution."
+                            "Bu matris p99 referans uzaklığı eşiğinin dışında; "
+                            "ML tahmini ek dikkatle yorumlanmalıdır."
                         )
 
                     if result.landscape_neighbors:
-                        st.html(result_header_html("Nearest CICY records"))
+                        st.html(result_header_html("En yakın CICY kayıtları"))
                         st.caption(
-                            "Euclidean distance in the model's 192-dimensional "
-                            "scaled embedding; it is a similarity signal, not a "
-                            "geometric or mathematical proof."
+                            "Modelin 192 boyutlu ölçeklenmiş özellik uzayındaki "
+                            "Öklid uzaklığıdır; benzerlik sinyalidir, geometrik "
+                            "veya matematiksel kanıt değildir."
                         )
                         st.dataframe(
                             [
                                 {
-                                    "Rank": rank,
+                                    "Sıra": rank,
                                     "CICY ID": neighbor.cicy_id,
                                     "h11": neighbor.h11,
                                     "h21": neighbor.h21,
                                     "Euler": neighbor.euler,
-                                    "Embedding distance": neighbor.distance,
+                                    "Özellik uzayı uzaklığı": neighbor.distance,
                                 }
                                 for rank, neighbor in enumerate(
                                     result.landscape_neighbors,
@@ -329,19 +433,19 @@ if result is not None:
                             hide_index=True,
                             width="stretch",
                             column_config={
-                                "Embedding distance": st.column_config.NumberColumn(
+                                "Özellik uzayı uzaklığı": st.column_config.NumberColumn(
                                     format="%.6f"
                                 )
                             },
                         )
             elif result.landscape_warning:
                 with st.container(key="cy-query-landscape"):
-                    st.html(result_header_html("3D Landscape Position", "04"))
+                    st.html(result_header_html("3B Landscape konumu", "04"))
                     st.warning(result.landscape_warning)
 
         if result.nearest_examples:
             with st.container(key="cy-result-neighbors"):
-                st.html(result_header_html("Nearest examples", "05"))
+                st.html(result_header_html("En yakın örnekler", "05"))
                 st.dataframe(
                     [example.model_dump() for example in result.nearest_examples],
                     hide_index=True,
@@ -350,15 +454,15 @@ if result is not None:
 
         if result.explanation:
             with st.container(key="cy-result-explanation"):
-                st.html(result_header_html("Explanation", "06"))
+                st.html(result_header_html("Açıklama", "06"))
                 if result.explanation_source is not None:
                     explanation_label, explanation_tone = {
                         "foundry_local": (
-                            "Explanation source · Foundry Local",
+                            "Açıklama kaynağı · Foundry Local",
                             "positive",
                         ),
                         "deterministic": (
-                            "Explanation source · Deterministic fallback",
+                            "Açıklama kaynağı · Deterministik açıklama",
                             "neutral",
                         ),
                     }[result.explanation_source]
@@ -368,9 +472,15 @@ if result is not None:
                             tone=explanation_tone,
                         )
                     )
+                st.html(
+                    explanation_cards_html(
+                        build_explanation_sections(result, matrix_classification)
+                    )
+                )
+                st.markdown("#### Teknik açıklama")
                 st.write(result.explanation)
 
-        if result.explanation_source == "foundry_local":
+        if result.valid and result.explanation:
             _render_analysis_qa(result, matrix_classification)
 
         if result.warnings:

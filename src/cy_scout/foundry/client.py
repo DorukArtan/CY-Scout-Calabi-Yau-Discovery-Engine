@@ -7,6 +7,8 @@ import urllib.parse
 import urllib.request
 from ipaddress import ip_address
 
+from cy_scout.config import DEFAULT_FOUNDRY_CHAT_MODEL
+
 
 class FoundryUnavailable(RuntimeError):
     """Raised when Foundry Local is not configured or cannot be reached."""
@@ -15,7 +17,10 @@ class FoundryUnavailable(RuntimeError):
 class FoundryLocalClient:
     def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
         self.base_url = (base_url or os.getenv("FOUNDRY_LOCAL_BASE_URL", "")).rstrip("/")
-        self.model = model or os.getenv("FOUNDRY_LOCAL_MODEL", "")
+        self.model = model or os.getenv(
+            "FOUNDRY_LOCAL_MODEL",
+            DEFAULT_FOUNDRY_CHAT_MODEL,
+        )
         if not self.base_url or not self.model:
             raise FoundryUnavailable("Foundry Local environment variables are not configured.")
         parsed_url = urllib.parse.urlparse(self.base_url)

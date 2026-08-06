@@ -300,6 +300,31 @@ textarea:focus-visible,
   padding: 1.35rem 1.45rem 1.5rem;
 }
 
+.st-key-cy-matrix-presets {
+  background: rgba(72, 200, 232, 0.035);
+  border: 1px solid rgba(72, 200, 232, 0.12);
+  border-radius: var(--cy-radius-sm);
+  margin-bottom: 1rem;
+  padding: 0.85rem 0.95rem;
+}
+
+.st-key-cy-matrix-presets [data-testid="stButton"] button {
+  background: rgba(72, 200, 232, 0.06);
+  border-color: rgba(72, 200, 232, 0.24);
+  box-shadow: none;
+  color: var(--cy-text);
+}
+
+.st-key-cy-matrix-presets [data-testid="stButton"] button p {
+  color: var(--cy-text) !important;
+}
+
+.st-key-cy-matrix-presets [data-testid="stButton"] button:hover {
+  background: rgba(72, 200, 232, 0.13);
+  border-color: var(--cy-border-strong);
+  color: var(--cy-text);
+}
+
 .st-key-cy-analysis-results,
 .st-key-cy-landscape-mode-panel {
   animation: cy-mode-enter 220ms ease-out both;
@@ -764,6 +789,46 @@ textarea:focus-visible,
   font-size: 0.75rem;
   margin: 0;
   padding: 0.35rem 0;
+}
+
+.cy-explanation-grid {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1rem;
+}
+
+.cy-explanation-card {
+  background: rgba(13, 25, 37, 0.78);
+  border: 1px solid var(--cy-border);
+  border-radius: var(--cy-radius-sm);
+  min-height: 10.5rem;
+  padding: 1rem 1.05rem;
+}
+
+.cy-explanation-card--boundary {
+  background: rgba(235, 174, 76, 0.055);
+  border-color: rgba(235, 174, 76, 0.24);
+}
+
+.cy-explanation-card__index {
+  color: var(--cy-cyan);
+  font-family: var(--cy-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+}
+
+.cy-explanation-card__title {
+  color: var(--cy-text);
+  font-size: 0.9rem;
+  margin: 0.42rem 0 0.55rem;
+}
+
+.cy-explanation-card__body {
+  color: var(--cy-muted);
+  font-size: 0.78rem;
+  line-height: 1.68;
+  margin: 0;
 }
 
 @keyframes cy-surface-enter {

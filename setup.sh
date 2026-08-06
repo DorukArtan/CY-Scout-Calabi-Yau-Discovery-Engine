@@ -28,5 +28,8 @@ echo "Installing CY-Scout and inference dependencies..."
 echo "Installing the verified V4 model..."
 .venv/bin/cy-scout setup
 
+echo "Preparing optional Foundry Local support..."
+./scripts/setup_foundry_local.sh
+
 echo
 echo "CY-Scout is ready. Start it with: ./run.sh"

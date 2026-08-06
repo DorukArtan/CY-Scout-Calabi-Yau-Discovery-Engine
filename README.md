@@ -96,22 +96,48 @@ Deterministic validation is separate from ML prediction.
 
 ### Quick start
 
+Requirements:
+
+- Python 3.11 or newer.
+- Internet access during the first setup.
+- Homebrew on Apple-silicon macOS if Foundry Local is not already installed.
+
 ```bash
 git clone https://github.com/DorukArtan/CY-Scout-Calabi-Yau-Discovery-Engine.git
 cd CY-Scout-Calabi-Yau-Discovery-Engine
 ./run.sh
 ```
 
-On its first run, `run.sh` creates `.venv`, installs CY-Scout with its inference
-dependencies, downloads the official V4 model from the GitHub Release, verifies its
-SHA-256 checksum, and starts Streamlit. Later runs reuse the verified local setup.
-Python 3.11 or newer is required.
+`./run.sh` is the canonical project entry point. It performs the following steps
+before starting Streamlit:
+
+1. Creates `.venv` and installs the inference dependencies when needed.
+2. Downloads the official V4 model bundle and verifies its pinned SHA-256 checksum.
+3. Runs `scripts/setup_foundry_local.sh`.
+4. On Apple-silicon macOS, installs a missing Foundry Local CLI through Homebrew.
+5. Starts the Foundry Local service, downloads and loads `phi-4-mini`, resolves its
+   hardware-specific model ID, and writes the local connection settings to `.env`.
+6. Starts the Streamlit application.
+
+The setup is reusable: existing verified artifacts and installed components are
+reused on later runs. Foundry Local remains optional and failure-safe. If its CLI,
+service, model download, or optional Python SDK cannot be prepared, CY-Scout still
+starts and uses deterministic fallback explanations.
+
+To skip the optional Foundry preparation explicitly:
+
+```bash
+CY_SCOUT_SKIP_FOUNDRY_LOCAL=1 ./run.sh
+```
 
 To prepare the project without launching Streamlit:
 
 ```bash
 ./setup.sh
 ```
+
+`./setup.sh` performs the same environment, V4 model, and Foundry Local preparation
+as `./run.sh`, but stops before launching the application.
 
 For development and notebook dependencies:
 
@@ -155,17 +181,21 @@ Endpoints:
 ## Streamlit
 
 ```bash
-streamlit run src/cy_scout/app/streamlit_app.py
+./run.sh
 ```
 
 ### V4 CICY Landscape
 
-The quick-start flow installs the V4 model automatically. To launch Streamlit
-manually from an already prepared checkout:
+The quick-start flow prepares both the V4 model and optional Foundry Local support.
+To launch Streamlit manually from an already prepared checkout without rerunning
+the setup checks:
 
 ```bash
 .venv/bin/streamlit run src/cy_scout/app/streamlit_app.py
 ```
+
+The direct Streamlit command does not run the Foundry setup script. Use `./run.sh`
+when the local service or `phi-4-mini` may not have been prepared yet.
 
 Open **CICY Landscape** from the Streamlit sidebar. The page validates the V4 ZIP and
 shows the known catalog as an interactive three-dimensional PCA projection. It can
@@ -202,11 +232,77 @@ are empirical ML estimates, not mathematical proofs.
 
 ## Optional Foundry Local
 
-Copy `.env.example` to `.env` and configure:
+### Automatic setup
+
+Both `./setup.sh` and `./run.sh` call:
+
+```bash
+./scripts/setup_foundry_local.sh
+```
+
+The Foundry setup script:
+
+- Can be rerun safely.
+- Defaults to the `phi-4-mini` model alias.
+- Installs a missing Foundry Local CLI through Homebrew on Apple-silicon macOS.
+- Attempts to install the optional Foundry Local Python SDK in `.venv`.
+- Starts or restarts the local service when necessary.
+- Downloads and loads `phi-4-mini`.
+- Reads the current loopback service URL and loaded hardware-specific model ID.
+- Creates `.env` from `.env.example` when needed and updates only the three Foundry
+  chat keys, preserving all other settings.
+
+The resulting values look like this; the port and full model ID are machine-specific:
+
+```dotenv
+FOUNDRY_LOCAL_BASE_URL=http://127.0.0.1:<PORT>
+FOUNDRY_LOCAL_MODEL=<LOADED_PHI_4_MINI_MODEL_ID>
+FOUNDRY_LOCAL_MODEL_ALIAS=phi-4-mini
+```
+
+To skip Foundry preparation while keeping the rest of project setup enabled:
+
+```bash
+CY_SCOUT_SKIP_FOUNDRY_LOCAL=1 ./run.sh
+```
+
+### Manual installation
+
+On Apple-silicon macOS, install and prepare Foundry Local manually with:
+
+```bash
+brew tap microsoft/foundrylocal
+brew install foundrylocal
+foundry --version
+foundry service status
+foundry model info phi-4-mini
+foundry model download phi-4-mini
+foundry model load phi-4-mini
+```
+
+To open an optional interactive terminal chat with the model:
+
+```bash
+foundry model run phi-4-mini
+```
+
+Type `/exit` to leave the interactive model session. If the service cannot be
+reached, restart it and rerun the project setup:
+
+```bash
+foundry service restart
+./scripts/setup_foundry_local.sh
+```
+
+### Environment configuration
+
+The automation creates and configures `.env`; copying it manually is not required.
+For a fully manual setup, copy `.env.example` to `.env` and configure:
 
 ```dotenv
 FOUNDRY_LOCAL_BASE_URL=
-FOUNDRY_LOCAL_MODEL=
+FOUNDRY_LOCAL_MODEL=phi-4-mini
+FOUNDRY_LOCAL_MODEL_ALIAS=phi-4-mini
 FOUNDRY_LOCAL_EMBEDDING_MODEL=qwen3-embedding-0.6b
 CY_SCOUT_V4_MODEL_PATH=artifacts/models/cy_scout_model_bundle_v4.zip
 CY_SCOUT_V4_LANDSCAPE_PATH=artifacts/models/cy_scout_model_bundle_v4.zip
@@ -218,13 +314,14 @@ Foundry Local is optional and restricted to a loopback HTTP(S) endpoint. If it i
 not configured, unavailable, or returns an explanation outside the evidence
 contract, CY-Scout uses deterministic fallback explanations.
 
-Use the service root from `foundry service status` without `/openai/status` and the
-exact loaded model ID from `foundry service ps`, including its version suffix when
-shown. Replace both placeholders with the values reported on the local machine:
+For manual configuration, use the service root from `foundry service status`
+without `/v1` or `/openai/status` and the exact loaded model ID reported by the
+local `/v1/models` endpoint:
 
 ```dotenv
 FOUNDRY_LOCAL_BASE_URL=http://127.0.0.1:<YOUR_PORT>
-FOUNDRY_LOCAL_MODEL=<YOUR_LOADED_MODEL_ID>
+FOUNDRY_LOCAL_MODEL=<YOUR_LOADED_PHI_4_MINI_MODEL_ID>
+FOUNDRY_LOCAL_MODEL_ALIAS=phi-4-mini
 ```
 
 ### Optional Scientific RAG
@@ -274,9 +371,10 @@ Responses that omit required facts, introduce unknown numbers or citations, or
 overstate ML output are rejected in favor of the deterministic fallback. Analyze
 labels the displayed explanation source.
 
-When the initial explanation is successfully produced by Foundry Local, Analyze
-also shows an **Ask about this analysis** section. This first-version Q&A is limited
-to the current result. A topic router groups varied wording into a small set of
+Every valid explained analysis shows a **Bu analiz hakkında sor** section. The
+section reports whether Foundry Local is configured; unavailable requests return a
+clear warning instead of disappearing. This first-version Q&A is limited to the
+current result. A topic router groups varied wording into a small set of
 question families: catalog records, Top-K, confidence, Hodge concepts, predictions,
 deterministic classification, embedding similarity, scientific limitations,
 overview, allowlisted scientific knowledge, and unsupported requests. For Hodge and

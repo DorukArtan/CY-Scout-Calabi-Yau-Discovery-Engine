@@ -149,6 +149,32 @@ def test_adds_selected_record_above_highlights(catalog_frame: pd.DataFrame):
     assert selected.customdata[0][0] == "2"
 
 
+def test_focuses_camera_on_selected_record_with_a_new_scene_revision(
+    catalog_frame: pd.DataFrame,
+):
+    figure = _build_landscape_figure()(
+        catalog_frame,
+        selected_cicy_id="2",
+        focus_cicy_id="2",
+        view_revision=3,
+    )
+
+    assert figure.layout.scene.camera is not None
+    assert figure.layout.scene.camera.eye.x == pytest.approx(0.78)
+    assert figure.layout.scene.camera.eye.y == pytest.approx(0.78)
+    assert figure.layout.scene.camera.eye.z == pytest.approx(0.62)
+    assert figure.layout.uirevision == "cy-scout-v4-landscape-focus-2-view-3"
+    assert figure.layout.transition.duration == 1600
+    assert figure.layout.transition.easing == "cubic-in-out"
+
+
+def test_view_revision_can_reset_the_default_camera(catalog_frame: pd.DataFrame):
+    figure = _build_landscape_figure()(catalog_frame, view_revision=4)
+
+    assert figure.layout.scene.camera.to_plotly_json() == {}
+    assert figure.layout.uirevision == "cy-scout-v4-landscape-view-4"
+
+
 def test_figure_keeps_scene_identity_and_scientific_disclaimer(
     catalog_frame: pd.DataFrame,
 ):

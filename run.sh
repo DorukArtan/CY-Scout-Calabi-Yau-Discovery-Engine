@@ -10,6 +10,7 @@ if [ ! -x ".venv/bin/cy-scout" ] || \
   ./setup.sh
 else
   .venv/bin/cy-scout setup
+  ./scripts/setup_foundry_local.sh
 fi
 
 exec .venv/bin/streamlit run src/cy_scout/app/streamlit_app.py

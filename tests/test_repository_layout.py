@@ -46,7 +46,36 @@ def test_citation_identifies_project_and_primary_author():
 
 
 def test_quick_start_scripts_are_executable():
-    for script_name in ("setup.sh", "run.sh"):
+    for script_name in (
+        Path("setup.sh"),
+        Path("run.sh"),
+        Path("scripts/setup_foundry_local.sh"),
+    ):
         script = ROOT / script_name
         assert script.is_file()
         assert script.stat().st_mode & 0o111
+
+
+def test_quick_start_prepares_optional_phi_4_mini_foundry_local():
+    foundry_script = (ROOT / "scripts/setup_foundry_local.sh").read_text(
+        encoding="utf-8"
+    )
+    setup_script = (ROOT / "setup.sh").read_text(encoding="utf-8")
+    run_script = (ROOT / "run.sh").read_text(encoding="utf-8")
+    env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
+
+    assert "brew tap microsoft/foundrylocal" in foundry_script
+    assert "brew install foundrylocal" in foundry_script
+    assert 'FOUNDRY_MODEL_ALIAS="${FOUNDRY_LOCAL_MODEL_ALIAS:-phi-4-mini}"' in (
+        foundry_script
+    )
+    assert 'foundry model download "$FOUNDRY_MODEL_ALIAS"' in foundry_script
+    assert 'foundry model load "$FOUNDRY_MODEL_ALIAS"' in foundry_script
+    assert "CY_SCOUT_SKIP_FOUNDRY_LOCAL" in foundry_script
+    assert "deterministic explanations remain available" in foundry_script
+    assert 'write_env_value "FOUNDRY_LOCAL_BASE_URL"' in foundry_script
+    assert 'write_env_value "FOUNDRY_LOCAL_MODEL"' in foundry_script
+    assert "./scripts/setup_foundry_local.sh" in setup_script
+    assert "./scripts/setup_foundry_local.sh" in run_script
+    assert "FOUNDRY_LOCAL_MODEL=phi-4-mini" in env_example
+    assert "FOUNDRY_LOCAL_MODEL_ALIAS=phi-4-mini" in env_example

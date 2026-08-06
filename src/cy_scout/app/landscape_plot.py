@@ -23,6 +23,8 @@ HIGHLIGHT_COLORS = ("#FFD166", "#EF476F", "#06D6A0")
 HIGHLIGHT_SYMBOLS = ("diamond", "cross", "square")
 SCENE_REVISION = "cy-scout-v4-landscape"
 SELECTION_REVISION = "cy-scout-v4-landscape-selection"
+FOCUS_TRANSITION_DURATION_MS = 1600
+FOCUS_CAMERA_EYE = {"x": 0.78, "y": 0.78, "z": 0.62}
 UI_FONT = (
     "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "
     "Segoe UI, sans-serif"
@@ -51,6 +53,8 @@ def build_landscape_figure(
     color_by: str = "h21",
     highlighted_pairs: Sequence[HodgePairMatch] = (),
     selected_cicy_id: str | None = None,
+    focus_cicy_id: str | None = None,
+    view_revision: int = 0,
     query_point: LandscapeQueryPoint | None = None,
     query_neighbors: Sequence[LandscapeNeighbor] = (),
     query_familiarity: LandscapeFamiliarity | None = None,
@@ -304,7 +308,11 @@ def build_landscape_figure(
         )
 
     camera = None
-    scene_revision = SCENE_REVISION
+    scene_revision = (
+        SCENE_REVISION
+        if view_revision == 0
+        else f"{SCENE_REVISION}-view-{view_revision}"
+    )
     transition_duration = 240
     if query_point is not None:
         camera = _query_camera(frame, query_point.position)
@@ -315,6 +323,20 @@ def build_landscape_figure(
             f"{query_point.position.z:.6g}"
         )
         transition_duration = 600
+    elif focus_cicy_id is not None:
+        focused = frame.loc[frame["cicy_id"].astype(str) == str(focus_cicy_id)]
+        if not focused.empty:
+            row = focused.iloc[0]
+            focus_position = LandscapePosition(
+                float(row["x"]),
+                float(row["y"]),
+                float(row["z"]),
+            )
+            camera = _focus_camera(frame, focus_position)
+            scene_revision = (
+                f"{SCENE_REVISION}-focus-{focus_cicy_id}-view-{view_revision}"
+            )
+            transition_duration = FOCUS_TRANSITION_DURATION_MS
 
     scene = {
         "dragmode": "orbit",
@@ -401,6 +423,16 @@ def _query_camera(
         },
         "eye": {"x": 1.18, "y": 1.18, "z": 0.92},
     }
+
+
+def _focus_camera(
+    frame: pd.DataFrame,
+    position: LandscapePosition,
+) -> dict[str, dict[str, float]]:
+    """Move smoothly toward a selected catalog record without over-zooming."""
+    camera = _query_camera(frame, position)
+    camera["eye"] = dict(FOCUS_CAMERA_EYE)
+    return camera
 
 
 def _axis_layout(title: str) -> dict[str, object]:

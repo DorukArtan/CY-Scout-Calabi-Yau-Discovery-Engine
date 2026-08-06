@@ -7,6 +7,7 @@ from typing import Literal
 
 import streamlit as st
 
+from cy_scout.app.analysis_explanation import ExplanationSection, structure_summary
 from cy_scout.domain.matrix_type import MatrixTypeClassification
 
 ASSET_DIR = Path(__file__).with_name("assets")
@@ -98,7 +99,7 @@ def top_k_card_html(
         selected_markup = ""
         if candidate_value == selected_value:
             row_class += " cy-top-k__row--selected"
-            selected_markup = '<span class="cy-top-k__selected">Selected</span>'
+            selected_markup = '<span class="cy-top-k__selected">Seçilen</span>'
 
         rows.append(
             f'<div class="{row_class}" role="listitem" '
@@ -114,18 +115,18 @@ def top_k_card_html(
             '<div class="cy-top-k__track" role="progressbar" '
             'aria-valuemin="0" aria-valuemax="100" '
             f'aria-valuenow="{percentage_text}" '
-            f'aria-label="{escaped_target} {_escaped(candidate_value)} probability">'
+            f'aria-label="{escaped_target} {_escaped(candidate_value)} olasılığı">'
             f'<span class="cy-top-k__fill" style="width: {percentage_text}%"></span>'
             "</div>"
             "</div>"
         )
 
     count = len(candidates)
-    candidate_label = "candidate" if count == 1 else "candidates"
+    candidate_label = "aday"
     if rows:
         body_markup = f'<div class="cy-top-k__list" role="list">{"".join(rows)}</div>'
     else:
-        body_markup = '<p class="cy-top-k__empty">No candidates available.</p>'
+        body_markup = '<p class="cy-top-k__empty">Aday bulunmuyor.</p>'
 
     title = f"Top {count} {candidate_label}"
     return (
@@ -143,27 +144,27 @@ def matrix_type_card_html(classification: MatrixTypeClassification) -> str:
     """Build a deterministic matrix-classification card."""
     kind_class = classification.kind.replace("_", "-")
     kind_labels = {
-        "named_pattern": "Exact configuration-pattern match",
-        "structural": "Structural description",
-        "invalid": "Classification unavailable",
+        "named_pattern": "Tam konfigürasyon deseni eşleşmesi",
+        "structural": "Yapısal tanım",
+        "invalid": "Sınıflandırma kullanılamıyor",
     }
     titles = {
-        "named_pattern": classification.display_name or "Named configuration pattern",
-        "structural": "Unnamed CICY-style configuration",
-        "invalid": "No matrix type assigned",
+        "named_pattern": classification.display_name or "Adlandırılmış konfigürasyon deseni",
+        "structural": "Adlandırılmamış CICY-tipi konfigürasyon",
+        "invalid": "Matris tipi atanmadı",
     }
 
     facts: list[tuple[str, str]] = []
     if classification.ambient_space is not None:
-        facts.append(("Ambient product", classification.ambient_space))
+        facts.append(("Ortam çarpımı", classification.ambient_space))
     if classification.codimension is not None:
-        facts.append(("Codimension", str(classification.codimension)))
+        facts.append(("Kodimensiyon", str(classification.codimension)))
     if classification.polynomial_multidegrees:
         multidegrees = ", ".join(
             "(" + ", ".join(str(value) for value in multidegree) + ")"
             for multidegree in classification.polynomial_multidegrees
         )
-        facts.append(("Polynomial multidegrees", multidegrees))
+        facts.append(("Polinom çoklu dereceleri", multidegrees))
 
     facts_markup = "".join(
         '<div class="cy-matrix-type__fact">'
@@ -179,7 +180,7 @@ def matrix_type_card_html(classification: MatrixTypeClassification) -> str:
     if classification.aliases:
         aliases_markup = (
             '<p class="cy-matrix-type__aliases">'
-            "<span>Also known as</span> "
+            "<span>Diğer adları</span> "
             f"{_escaped(', '.join(classification.aliases))}"
             "</p>"
         )
@@ -204,25 +205,46 @@ def matrix_type_card_html(classification: MatrixTypeClassification) -> str:
             '<a class="cy-matrix-type__reference" '
             f'href="{_escaped(classification.reference_url)}" '
             'target="_blank" rel="noopener noreferrer">'
-            "Scientific reference ↗"
+            "Bilimsel kaynak ↗"
             "</a>"
         )
 
     return (
         f'<section class="cy-matrix-type cy-matrix-type--{kind_class}" '
-        'aria-label="Matrix classification">'
+        'aria-label="Matris sınıflandırması">'
         '<div class="cy-matrix-type__header">'
         '<div>'
         f'<span class="cy-matrix-type__eyebrow">{kind_labels[classification.kind]}</span>'
         f'<h3 class="cy-matrix-type__title">{_escaped(titles[classification.kind])}</h3>'
         "</div>"
-        '<span class="cy-matrix-type__method">DETERMINISTIC</span>'
+        '<span class="cy-matrix-type__method">DETERMİNİSTİK</span>'
         "</div>"
-        f'<p class="cy-matrix-type__description">{_escaped(classification.description)}</p>'
+        f'<p class="cy-matrix-type__description">{_escaped(structure_summary(classification))}</p>'
         f"{facts_markup}"
         f"{aliases_markup}"
         f"{errors_markup}"
         f"{reference_markup}"
+        "</section>"
+    )
+
+
+def explanation_cards_html(sections: Sequence[ExplanationSection]) -> str:
+    """Build an escaped, structured explanation grid."""
+    allowed_ids = {"summary", "structure", "familiarity", "boundary"}
+    cards: list[str] = []
+    for index, section in enumerate(sections, start=1):
+        if section.section_id not in allowed_ids:
+            raise ValueError(f"unknown explanation section: {section.section_id!r}")
+        cards.append(
+            f'<article class="cy-explanation-card cy-explanation-card--{section.section_id}">'
+            f'<span class="cy-explanation-card__index">{index:02d}</span>'
+            f'<h3 class="cy-explanation-card__title">{_escaped(section.title)}</h3>'
+            f'<p class="cy-explanation-card__body">{_escaped(section.body)}</p>'
+            "</article>"
+        )
+    return (
+        '<section class="cy-explanation-grid" aria-label="Açıklama özeti">'
+        f'{"".join(cards)}'
         "</section>"
     )
 

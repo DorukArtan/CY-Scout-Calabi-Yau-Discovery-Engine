@@ -20,6 +20,12 @@ from cy_scout.landscape import (
     search_hodge_pairs,
 )
 
+LANDSCAPE_COLOR_LABELS = {
+    "h21": "Hodge değeri · h21",
+    "h11": "Hodge değeri · h11",
+    "Euler": "Euler karakteristiği",
+}
+
 
 @dataclass(frozen=True)
 class LandscapePageData:
@@ -79,6 +85,48 @@ def hodge_result_rows(result: HodgeSearchResult) -> list[dict[str, Any]]:
     ]
 
 
+def hodge_record_rows(result: HodgeSearchResult) -> list[dict[str, Any]]:
+    """Expand Hodge pair matches into directly selectable catalog records."""
+    return [
+        {
+            "Sıra": rank,
+            "CICY ID": cicy_id,
+            "h11": pair.h11,
+            "h21": pair.h21,
+            "Manhattan uzaklığı": pair.distance,
+            "Aynı Hodge çiftindeki kayıt": pair.record_count,
+        }
+        for rank, pair in enumerate(result.pairs, start=1)
+        for cicy_id in pair.record_ids
+    ]
+
+
+def selected_cicy_id_from_dataframe_event(
+    event: Any,
+    rows: list[dict[str, Any]],
+) -> str | None:
+    """Extract the CICY ID selected in a single-row Streamlit dataframe."""
+    if not isinstance(event, Mapping):
+        return None
+    selection = event.get("selection")
+    if not isinstance(selection, Mapping):
+        return None
+    selected_rows = selection.get("rows")
+    if not isinstance(selected_rows, list) or not selected_rows:
+        return None
+    row_index = selected_rows[0]
+    if (
+        isinstance(row_index, bool)
+        or not isinstance(row_index, int)
+        or not 0 <= row_index < len(rows)
+    ):
+        return None
+    cicy_id = rows[row_index].get("CICY ID")
+    if cicy_id is None or not str(cicy_id).strip():
+        return None
+    return str(cicy_id)
+
+
 def render_landscape_page() -> None:
     st.set_page_config(
         page_title="CICY Landscape | CY-Scout",
@@ -116,9 +164,10 @@ def render_landscape_page() -> None:
     frame = page_data.frame
     artifact_identity = (str(path.resolve()), file_stat.st_mtime_ns, file_stat.st_size)
     _initialize_page_state(frame, artifact_identity)
+    hodge_table_cicy_id: str | None = None
 
     with st.container(key="cy-landscape-workspace"):
-        plot_column, rail_column = st.columns([3.4, 1], gap="large")
+        plot_column, rail_column = st.columns([3.1, 1], gap="large")
 
         with rail_column:
             with st.container(key="cy-landscape-rail"):
@@ -131,15 +180,6 @@ def render_landscape_page() -> None:
                     label_visibility="collapsed",
                     width="stretch",
                 )
-                color_by = st.selectbox(
-                    "Noktaları renklendir",
-                    options=("h21", "h11", "Euler"),
-                    key="landscape_color_by",
-                )
-                _render_catalog_metrics(
-                    frame,
-                    page_data.pca_explained_variance_ratio,
-                )
                 with st.container(key="cy-landscape-mode-panel"):
                     hodge_result = (
                         _render_hodge_search(frame) if mode == "Hodge Ara" else None
@@ -149,8 +189,31 @@ def render_landscape_page() -> None:
                         frame,
                         st.session_state["landscape_selected_cicy_id"],
                     )
+                with st.expander(
+                    "Harita ayarları",
+                    expanded=mode == "Landscape",
+                ):
+                    color_by = st.selectbox(
+                        "Noktaları renklendir",
+                        options=tuple(LANDSCAPE_COLOR_LABELS),
+                        format_func=LANDSCAPE_COLOR_LABELS.__getitem__,
+                        key="landscape_color_by",
+                    )
+                    st.button(
+                        "Görünümü sıfırla",
+                        key="landscape-reset-view",
+                        on_click=_reset_landscape_view,
+                        width="stretch",
+                    )
+                with st.expander("Katalog özeti"):
+                    _render_catalog_metrics(
+                        frame,
+                        page_data.pca_explained_variance_ratio,
+                    )
 
         selected_cicy_id = st.session_state["landscape_selected_cicy_id"]
+        focus_cicy_id = st.session_state["landscape_focus_cicy_id"]
+        view_revision = st.session_state["landscape_view_revision"]
         highlighted_pairs = hodge_result.pairs[:3] if hodge_result is not None else ()
 
         with plot_column:
@@ -165,6 +228,8 @@ def render_landscape_page() -> None:
                         color_by=color_by,
                         highlighted_pairs=highlighted_pairs,
                         selected_cicy_id=selected_cicy_id,
+                        focus_cicy_id=focus_cicy_id,
+                        view_revision=view_revision,
                     )
                     event = st.plotly_chart(
                         figure,
@@ -179,7 +244,7 @@ def render_landscape_page() -> None:
                     event = None
 
                 if hodge_result is not None:
-                    _render_hodge_results(hodge_result)
+                    hodge_table_cicy_id = _render_hodge_results(hodge_result)
 
     event_cicy_id = selected_cicy_id_from_event(event)
     if (
@@ -187,8 +252,18 @@ def render_landscape_page() -> None:
         and event_cicy_id != st.session_state["landscape_last_plot_selection"]
     ):
         st.session_state["landscape_last_plot_selection"] = event_cicy_id
-        st.session_state["landscape_selected_cicy_id"] = event_cicy_id
+        _select_landscape_record(event_cicy_id)
         st.rerun()
+
+    if (
+        hodge_table_cicy_id is not None
+        and hodge_table_cicy_id
+        != st.session_state["landscape_last_hodge_selection"]
+    ):
+        st.session_state["landscape_last_hodge_selection"] = hodge_table_cicy_id
+        _select_landscape_record(hodge_table_cicy_id)
+        st.rerun()
+
 
 def _initialize_page_state(
     frame: pd.DataFrame, artifact_identity: tuple[str, int, int]
@@ -198,12 +273,20 @@ def _initialize_page_state(
         st.session_state["landscape_selected_cicy_id"] = None
         st.session_state["landscape_last_plot_selection"] = None
         st.session_state["landscape_hodge_result"] = None
+        st.session_state["landscape_hodge_search_revision"] = 0
+        st.session_state["landscape_last_hodge_selection"] = None
         st.session_state["landscape_record_picker"] = ""
         st.session_state["landscape_picker_processed"] = ""
+        st.session_state["landscape_focus_cicy_id"] = None
+        st.session_state["landscape_view_revision"] = 0
     elif st.session_state.get("landscape_selected_cicy_id") not in set(
         frame["cicy_id"].astype(str)
     ):
         st.session_state["landscape_selected_cicy_id"] = None
+    st.session_state.setdefault("landscape_hodge_search_revision", 0)
+    st.session_state.setdefault("landscape_last_hodge_selection", None)
+    st.session_state.setdefault("landscape_focus_cicy_id", None)
+    st.session_state.setdefault("landscape_view_revision", 0)
 
 
 def _render_catalog_metrics(
@@ -223,6 +306,10 @@ def _render_catalog_metrics(
                 "3B'de gösterilen varyans",
                 f"{sum(pca_explained_variance_ratio):.1%}",
             )
+        )
+        st.caption(
+            "Bu oran, 192 boyutlu özellik bilgisinin 3B PCA görünümünde "
+            "korunan bölümünü gösterir."
         )
 
 
@@ -259,12 +346,14 @@ def _render_hodge_search(frame: pd.DataFrame) -> HodgeSearchResult | None:
                 status.update(label="Hodge araması tamamlanamadı.", state="error")
                 st.error(str(exc))
             else:
+                st.session_state["landscape_hodge_search_revision"] += 1
+                st.session_state["landscape_last_hodge_selection"] = None
                 status.update(label="Hodge komşuları hazır.", state="complete")
 
     return st.session_state.get("landscape_hodge_result")
 
 
-def _render_hodge_results(result: HodgeSearchResult) -> None:
+def _render_hodge_results(result: HodgeSearchResult) -> str | None:
     with st.container(key="cy-hodge-results"):
         st.html(result_header_html("Hodge arama sonuçları", "01"))
         if result.exact:
@@ -278,13 +367,30 @@ def _render_hodge_results(result: HodgeSearchResult) -> None:
                 "Tam eşleşme yok. Aşağıdakiler Manhattan Hodge uzaklığına "
                 "göre yakın katalog değerleridir; model tahmini değildir."
             )
-        st.dataframe(hodge_result_rows(result), hide_index=True, width="stretch")
+        st.caption(
+            "Bir satır seçtiğinde kayıt haritada vurgulanır ve ayrıntıları "
+            "sağ panelde açılır."
+        )
+        rows = hodge_record_rows(result)
+        event = st.dataframe(
+            rows,
+            hide_index=True,
+            width="stretch",
+            on_select="rerun",
+            selection_mode="single-row",
+            key=(
+                "cy-hodge-results-table-"
+                f"{st.session_state['landscape_hodge_search_revision']}"
+            ),
+        )
+        return selected_cicy_id_from_dataframe_event(event, rows)
 
 
 def _render_record_picker(frame: pd.DataFrame) -> None:
+    st.html(result_header_html("Kayıt seçimi"))
     options = [""] + frame["cicy_id"].astype(str).tolist()
     picked = st.selectbox(
-        "Erişilebilir alternatif: CICY ID ile kayıt seç",
+        "CICY kaydı seç",
         options=options,
         key="landscape_record_picker",
         format_func=lambda value: "Bir CICY ID seç" if value == "" else f"CICY {value}",
@@ -292,6 +398,8 @@ def _render_record_picker(frame: pd.DataFrame) -> None:
     if picked != st.session_state["landscape_picker_processed"]:
         st.session_state["landscape_picker_processed"] = picked
         st.session_state["landscape_selected_cicy_id"] = picked or None
+        st.session_state["landscape_focus_cicy_id"] = None
+        st.session_state["landscape_view_revision"] += 1
 
 
 def _render_selected_record(frame: pd.DataFrame, cicy_id: str | None) -> None:
@@ -312,3 +420,52 @@ def _render_selected_record(frame: pd.DataFrame, cicy_id: str | None) -> None:
         )
     )
     st.html(metric_row_html("Grup ID", int(record["group_id"])))
+    st.caption(
+        "Model paketi tam konfigürasyon değerlerini değil, yalnızca matris "
+        "boyutunu içerir."
+    )
+    focus_column, clear_column = st.columns(2)
+    with focus_column:
+        st.button(
+            "Grafikte odaklan",
+            key=f"landscape-focus-{record['cicy_id']}",
+            on_click=_focus_landscape_record,
+            args=(str(record["cicy_id"]),),
+            disabled=(
+                st.session_state["landscape_focus_cicy_id"]
+                == str(record["cicy_id"])
+            ),
+            width="stretch",
+        )
+    with clear_column:
+        st.button(
+            "Seçimi temizle",
+            key=f"landscape-clear-{record['cicy_id']}",
+            on_click=_clear_landscape_selection,
+            width="stretch",
+        )
+
+
+def _select_landscape_record(cicy_id: str) -> None:
+    st.session_state["landscape_selected_cicy_id"] = str(cicy_id)
+    st.session_state["landscape_focus_cicy_id"] = None
+    st.session_state["landscape_view_revision"] += 1
+
+
+def _focus_landscape_record(cicy_id: str) -> None:
+    st.session_state["landscape_focus_cicy_id"] = str(cicy_id)
+    st.session_state["landscape_view_revision"] += 1
+
+
+def _reset_landscape_view() -> None:
+    st.session_state["landscape_focus_cicy_id"] = None
+    st.session_state["landscape_view_revision"] += 1
+
+
+def _clear_landscape_selection() -> None:
+    st.session_state["landscape_selected_cicy_id"] = None
+    st.session_state["landscape_last_plot_selection"] = None
+    st.session_state["landscape_last_hodge_selection"] = None
+    st.session_state["landscape_record_picker"] = ""
+    st.session_state["landscape_picker_processed"] = ""
+    _reset_landscape_view()
